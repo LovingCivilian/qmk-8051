@@ -31,32 +31,34 @@ KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0580.*", MODE="0660", GROUP="plugde
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0582.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0589.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 
-# Keyboards with a Sinowealth SH68F90A MCU (K668, K686, K689, and K761). Firmware is flashed through the Sinowealth ISP
-# bootloader, so you also need 70-sinowealth-isp.rules installed.
+# Keyboards with a Sinowealth SH68F90A MCU (K668, K686, K689, K689 Pro, and K761). Flashing uses the Sinowealth ISP
+# bootloader, so 70-sinowealth-isp.rules must also be installed.
 
-# Stock firmware for the K668 (258a:0049), K686/K689 (258a:010c), and K761 (258a:019d), interface 1 only.
-# sinowealth_flash.py sends feature report 05 75 to this interface to enter the ISP bootloader. Because interface 1 also
+# Stock firmware for the K668 (258a:0049); K686, K689, and K689 Pro (258a:010c); and K761 (258a:019d), interface 1 only.
+# sinowealth_flash.py sends feature report 05 75 here to reboot into the ISP bootloader. Because interface 1 also
 # carries NKRO keyboard and mouse reports, any process with access to this device node can read keystrokes (interface 0,
-# the boot keyboard, stays root-only). Other keyboards share these USB IDs, so these rules grant access to their
-# interface 1 as well. You can remove these rules once you no longer need to interact with the stock firmware.
+# the boot keyboard, remains root-only). Other keyboards share these USB IDs and will get the same access on
+# interface 1. You can remove these rules once you no longer need to access the stock firmware.
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:258A:0049.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:258A:010C.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:258A:019D.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 
-# QMK firmware on the K668 (5244:0668), K686 (5244:0686), K689 (5244:0689), and K761 (5244:0761), interface 1.
-# VIA-enabled builds expose this raw HID interface (usage page 0xFF60, usage 0x61) for VIA to use. Interface 1 does not
-# carry keystrokes.
+# QMK firmware on the K668 (5244:0668), K686 (5244:0686), K689 (5244:0689), K689 Pro (5244:1689), and K761 (5244:0761),
+# interface 1. VIA-enabled builds expose this raw HID interface (usage page 0xFF60, usage 0x61); it does not carry
+# keystrokes.
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0668.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0686.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0689.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:1689.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0761.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 
-# QMK firmware on the K668 (5244:0668), K686 (5244:0686), K689 (5244:0689), and K761 (5244:0761), interface 0. This is
-# the keyboard interface, and it also handles feature report 05 75 so sinowealth_flash.py can reboot into the ISP
-# bootloader. Because it is the keyboard interface, any process with access to this device node can read keystrokes.
-# Without these rules, sinowealth_flash.py cannot automatically reboot the keyboard into the bootloader, though you can
-# still enter it manually by pressing Fn+Esc or holding Esc while plugging the keyboard in.
+# QMK firmware on the K668 (5244:0668), K686 (5244:0686), K689 (5244:0689), K689 Pro (5244:1689), and K761 (5244:0761),
+# interface 0. This is the keyboard interface, so any process with access to this device node can read keystrokes. It
+# also handles feature report 05 75 so sinowealth_flash.py can reboot into the ISP bootloader automatically. Without
+# these rules, you can still enter the bootloader manually by pressing Fn+Esc or holding Esc while plugging the keyboard
+# in.
 KERNEL=="hidraw*", DEVPATH=="*:1.0/0003:5244:0668.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.0/0003:5244:0686.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.0/0003:5244:0689.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+KERNEL=="hidraw*", DEVPATH=="*:1.0/0003:5244:1689.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.0/0003:5244:0761.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"

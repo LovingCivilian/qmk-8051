@@ -77,7 +77,8 @@ CONTROL_TIMEOUT_MS = 5000
 STOCK_IDS = {(0x258a, 0x0049): "stock firmware", (0x258a, 0x010c): "stock firmware",
              (0x258a, 0x019d): "stock firmware"}
 QMK_IDS = {(0x5244, 0x0668): "QMK K668", (0x5244, 0x0686): "QMK K686",
-           (0x5244, 0x0689): "QMK K689", (0x5244, 0x0761): "QMK K761"}
+           (0x5244, 0x0689): "QMK K689", (0x5244, 0x1689): "QMK K689 Pro",
+           (0x5244, 0x0761): "QMK K761"}
 ISP_IDS = {(0x0603, 0x1020): "ISP bootloader"}
 APP_IDS = {**STOCK_IDS, **QMK_IDS}
 ALL_IDS = {**APP_IDS, **ISP_IDS}
@@ -103,7 +104,7 @@ APP_TIMEOUT = 30                         # seconds to wait for the firmware afte
 ERASE_SETTLE = 2.0                       # seconds after the erase before the next command
 
 KNOWN_BOOTLOADERS = {   # MD5 of the 4 KB bootloader -> label
-    "3e0ebd0c440af5236d7ff8872343f85d": "SH68F90 ISP bootloader 3e0ebd0c (on the K668, K686, K689, and K761)",
+    "3e0ebd0c440af5236d7ff8872343f85d": "SH68F90 ISP bootloader 3e0ebd0c (on the K668, K686, K689, K689 Pro, and K761)",
     "2d169670eae0d36eae8188562c1f66e8": "SH68F90 ISP bootloader 2d169670",
     "cfc8661da8c9d7e351b36c0a763426aa": "SH68F90 ISP bootloader cfc8661d",
 }
