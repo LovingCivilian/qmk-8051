@@ -11,6 +11,20 @@ _Static_assert(EECONFIG_KB_DATA_SIZE == LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS,
 /* QK_CLEAR_EEPROM was pressed with Ctrl held */
 static bool clear_armed = false;
 
+#ifdef REDRAGON_ALT_TAB_KEY
+/* RD_ATAB state: Alt held, key held, layer_state at first press, and timestamp of last release. */
+#    define ALT_TAB_TIMEOUT 840
+static bool          alt_tab_active;
+static bool          alt_tab_held;
+static layer_state_t alt_tab_layers;
+static uint16_t      alt_tab_time;
+#endif
+
+#ifdef REDRAGON_VOICE_KEY
+/* HID Consumer usage ID for Voice Command (used by RD_VCMD). */
+#    define VOICE_COMMAND 0x0CF
+#endif
+
 void redragon_save_settings(void) {
     __xdata uint8_t buf[LED_FX_SAVE_SIZE];
 
@@ -79,6 +93,29 @@ bool redragon_process_record(uint16_t keycode, keyrecord_t *record) {
         }
         return false;
     }
+#ifdef REDRAGON_ALT_TAB_KEY
+    if (keycode == RD_ATAB) {
+        if (record->event.pressed) {
+            if (!alt_tab_active) {
+                alt_tab_layers = layer_state;
+                register_code(KC_LALT);
+                alt_tab_active = true;
+            }
+            register_code(KC_TAB);
+        } else {
+            unregister_code(KC_TAB);
+            alt_tab_time = timer_read();
+        }
+        alt_tab_held = record->event.pressed;
+        return false;
+    }
+#endif
+#ifdef REDRAGON_VOICE_KEY
+    if (keycode == RD_VCMD) {
+        host_consumer_send(record->event.pressed ? VOICE_COMMAND : 0);
+        return false;
+    }
+#endif
     /* A keycode with a GUI modifier, such as LGUI(KC_L), sends it also while Win Lock is on: register_code16() adds
      * the keycode's modifiers without mod_config(), which removes GUI while keymap_config.no_gui is set. */
     if (IS_QK_MODS(keycode) && (QK_MODS_GET_MODS(keycode) & MOD_LGUI)) {
@@ -93,6 +130,12 @@ bool redragon_process_record(uint16_t keycode, keyrecord_t *record) {
 }
 
 void redragon_task(void) {
+#ifdef REDRAGON_ALT_TAB_KEY
+    if (alt_tab_active && (alt_tab_layers ? (layer_state & alt_tab_layers) != alt_tab_layers : !alt_tab_held && timer_elapsed(alt_tab_time) >= ALT_TAB_TIMEOUT)) {
+        unregister_code(KC_LALT);
+        alt_tab_active = false;
+    }
+#endif
     led_fx_task();
 }
 

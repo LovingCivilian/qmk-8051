@@ -6,20 +6,24 @@
 #include "led_fx.h"
 
 /*
- * Functions shared by the Redragon SH68F90A keyboards: the lighting keycodes and the lighting settings (led_fx.h),
- * saved in QMK's EEPROM data block. The keyboard's own code calls them from its *_kb functions. redragon_sh68f90.c
- * also defines eeconfig_init_kb_datablock(), pre_process_record_kb() and shutdown_kb().
+ * Shared code for Redragon SH68F90A keyboards: lighting keycodes and persistent lighting settings (see led_fx.h),
+ * stored in QMK's EEPROM data block. Keyboard code calls these helpers from its *_kb hooks. redragon_sh68f90.c also
+ * provides eeconfig_init_kb_datablock(), pre_process_record_kb(), and shutdown_kb().
  *
- * The keyboard's config.h defines EECONFIG_KB_DATA_SIZE as LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS.
+ * Define EECONFIG_KB_DATA_SIZE in config.h as LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS.
  *
- * Optional, in the keyboard's config.h:
- *   REDRAGON_KB_SETTINGS      number of bytes in redragon_kb_settings[], saved after the lighting settings
+ * Optional config.h defines:
+ *   REDRAGON_KB_SETTINGS      number of bytes in redragon_kb_settings[], stored after the lighting settings
+ *   REDRAGON_ALT_TAB_KEY      enables the RD_ATAB keycode
+ *   REDRAGON_VOICE_KEY        enables the RD_VCMD keycode
  */
 
-/* Keycodes from QK_KB_0: the lighting settings in led_fx.h order, key LEDs, then side lights (with 2 zones); Shift
- * steps a setting back. RD_KVALD and RD_KSPDD step the key LED brightness and speed down (Shift: up). RD_KTOGC turns
- * the key LEDs on and off, and with Ctrl held it is QK_CLEAR_EEPROM. A keyboard's own keycodes start at
- * RD_KB_SAFE_RANGE. */
+/* Keycodes starting at QK_KB_0: lighting controls in led_fx.h order (key LEDs first, then side lights on 2-zone
+ * boards); holding Shift steps backward. RD_KVALD and RD_KSPDD decrease key LED brightness and speed (Shift increases
+ * them). RD_KTOGC toggles the key LEDs, or acts as QK_CLEAR_EEPROM when Ctrl is held. RD_ATAB sends Alt+Tab: the first
+ * press holds Alt until the layer active on that press turns off, or for 840 ms after the last release if pressed on
+ * the base layer. RD_VCMD sends the Voice Command consumer usage (0xCF), which QMK does not define. Keyboard-specific
+ * keycodes start at RD_KB_SAFE_RANGE. */
 enum redragon_keycodes {
     RD_KMODE = QK_KB_0,
     RD_KHUE,
@@ -38,6 +42,12 @@ enum redragon_keycodes {
     RD_KVALD,
     RD_KSPDD,
     RD_KTOGC,
+#ifdef REDRAGON_ALT_TAB_KEY
+    RD_ATAB,
+#endif
+#ifdef REDRAGON_VOICE_KEY
+    RD_VCMD,
+#endif
     RD_KB_SAFE_RANGE
 };
 
