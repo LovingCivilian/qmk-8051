@@ -57,3 +57,8 @@ extern __xdata unsigned char wireless_lit;
 /* The NKRO report has a 14-byte key bitmap (usages 0x00-0x6F) so that it fits a 16-byte packet of the shared
  * endpoint. The keymap has no keycode above 0x6F. */
 #define NKRO_REPORT_BITS 14
+
+/* Disable tapping and one-shot keys to save flash. LT() and MT() only send their basic keycode, TT() acts as TG(), OSM()
+ * acts as a normal modifier, and OSL() does nothing. MO() still works. */
+#define NO_ACTION_TAPPING
+#define NO_ACTION_ONESHOT

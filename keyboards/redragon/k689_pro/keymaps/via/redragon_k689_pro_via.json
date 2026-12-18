@@ -1,0 +1,312 @@
+{
+  "name": "Redragon K689-RGB-PRO Wyvern (QMK)",
+  "vendorId": "0x5244",
+  "productId": "0x1689",
+  "matrix": {
+    "rows": 21,
+    "cols": 6
+  },
+  "layouts": {
+    "keymap": [
+      [
+        "0,0",
+        {
+          "x": 1
+        },
+        "2,0",
+        "3,0",
+        "4,0",
+        "5,0",
+        {
+          "x": 0.5
+        },
+        "6,0",
+        "7,0",
+        "8,0",
+        "9,0",
+        {
+          "x": 0.5
+        },
+        "10,0",
+        "11,0",
+        "12,0",
+        "13,0",
+        {
+          "x": 0.5
+        },
+        "14,0",
+        "15,0",
+        "16,0",
+        {
+          "x": 0.25
+        },
+        "17,0",
+        "18,0",
+        "19,0",
+        "20,0"
+      ],
+      [
+        {
+          "y": 0.25
+        },
+        "0,1",
+        "1,1",
+        "2,1",
+        "3,1",
+        "4,1",
+        "5,1",
+        "6,1",
+        "7,1",
+        "8,1",
+        "9,1",
+        "10,1",
+        "11,1",
+        "12,1",
+        {
+          "w": 2
+        },
+        "13,1",
+        {
+          "x": 0.5
+        },
+        "14,1",
+        "15,1",
+        "16,1",
+        {
+          "x": 0.25
+        },
+        "17,1",
+        "18,1",
+        "19,1",
+        "20,1"
+      ],
+      [
+        {
+          "w": 1.5
+        },
+        "0,2",
+        "1,2",
+        "2,2",
+        "3,2",
+        "4,2",
+        "5,2",
+        "6,2",
+        "7,2",
+        "8,2",
+        "9,2",
+        "10,2",
+        "11,2",
+        "12,2",
+        {
+          "w": 1.5
+        },
+        "13,2",
+        {
+          "x": 0.5
+        },
+        "14,2",
+        "15,2",
+        "16,2",
+        {
+          "x": 0.25
+        },
+        "17,2",
+        "18,2",
+        "19,2",
+        {
+          "h": 2
+        },
+        "20,2"
+      ],
+      [
+        {
+          "w": 1.75
+        },
+        "0,3",
+        "1,3",
+        "2,3",
+        "3,3",
+        "4,3",
+        "5,3",
+        "6,3",
+        "7,3",
+        "8,3",
+        "9,3",
+        "10,3",
+        "11,3",
+        {
+          "w": 2.25
+        },
+        "13,3",
+        {
+          "x": 3.75
+        },
+        "17,3",
+        "18,3",
+        "19,3"
+      ],
+      [
+        {
+          "w": 2.25
+        },
+        "0,4",
+        "1,4",
+        "2,4",
+        "3,4",
+        "4,4",
+        "5,4",
+        "6,4",
+        "7,4",
+        "8,4",
+        "9,4",
+        "10,4",
+        {
+          "w": 2.75
+        },
+        "13,4",
+        {
+          "x": 1.5
+        },
+        "15,4",
+        {
+          "x": 1.25
+        },
+        "17,4",
+        "18,4",
+        "19,4",
+        {
+          "h": 2
+        },
+        "20,4"
+      ],
+      [
+        {
+          "w": 1.25
+        },
+        "0,5",
+        {
+          "w": 1.25
+        },
+        "1,5",
+        {
+          "w": 1.25
+        },
+        "2,5",
+        {
+          "w": 6.25
+        },
+        "5,5",
+        {
+          "w": 1.25
+        },
+        "8,5",
+        {
+          "w": 1.25
+        },
+        "9,5",
+        {
+          "w": 1.25
+        },
+        "10,5",
+        {
+          "w": 1.25
+        },
+        "13,5",
+        {
+          "x": 0.5
+        },
+        "14,5",
+        "15,5",
+        "16,5",
+        {
+          "x": 0.25,
+          "w": 2
+        },
+        "17,5",
+        "19,5"
+      ]
+    ]
+  },
+  "customKeycodes": [
+    {
+      "name": "Key LED mode",
+      "title": "Next key LED effect (Shift: previous)",
+      "shortName": "KMod"
+    },
+    {
+      "name": "Key LED hue",
+      "title": "Key LED hue up (Shift: down)",
+      "shortName": "KHue"
+    },
+    {
+      "name": "Key LED saturation",
+      "title": "Key LED saturation up (Shift: down)",
+      "shortName": "KSat"
+    },
+    {
+      "name": "Key LED brightness",
+      "title": "Key LED brightness up (Shift: down)",
+      "shortName": "KVal"
+    },
+    {
+      "name": "Key LED speed",
+      "title": "Key LED effect speed up (Shift: down)",
+      "shortName": "KSpd"
+    },
+    {
+      "name": "Key LEDs on/off",
+      "title": "Key LEDs on/off",
+      "shortName": "KTog"
+    },
+    {
+      "name": "Key LED brightness down",
+      "title": "Key LED brightness down (Shift: up)",
+      "shortName": "KVDn"
+    },
+    {
+      "name": "Key LED speed down",
+      "title": "Key LED effect speed down (Shift: up)",
+      "shortName": "KSDn"
+    },
+    {
+      "name": "Key LEDs on/off, Ctrl: clear",
+      "title": "Key LEDs on/off (with Ctrl: clear the settings and restart)",
+      "shortName": "KTgC"
+    },
+    {
+      "name": "Alt+Tab",
+      "title": "Alt+Tab: Alt held until the layer turns off, or 840 ms after the last release on the base layer",
+      "shortName": "ATab"
+    },
+    {
+      "name": "Voice Command",
+      "title": "Consumer usage Voice Command (0xCF)",
+      "shortName": "VCmd"
+    },
+    {
+      "name": "BT1",
+      "title": "In BT mode: select BT channel 1 (hold 3 s: pair)",
+      "shortName": "BT1"
+    },
+    {
+      "name": "BT2",
+      "title": "In BT mode: select BT channel 2 (hold 3 s: pair)",
+      "shortName": "BT2"
+    },
+    {
+      "name": "BT3",
+      "title": "In BT mode: select BT channel 3 (hold 3 s: pair)",
+      "shortName": "BT3"
+    },
+    {
+      "name": "2.4G",
+      "title": "In 2.4G mode: connect (hold 3 s: pair a receiver)",
+      "shortName": "2.4G"
+    },
+    {
+      "name": "Battery level",
+      "title": "In 2.4G and BT modes: show the battery level on the number row while held",
+      "shortName": "Batt"
+    }
+  ]
+}

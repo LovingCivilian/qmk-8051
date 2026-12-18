@@ -1,6 +1,6 @@
 # Redragon K689-RGB Wyvern
 
-The K689-RGB is a full-size wired ANSI mechanical keyboard with four extra shortcut keys above the numpad. It uses a Sinowealth SH68F90A microcontroller. Only the wired version (stock USB ID `258a:010c`) is supported; wireless K689 models are not. Because other keyboards may share that USB ID, check the label on the back to make sure the model number starts with **K689** and ends with **-RGB** (for example, `K689WBB-RGB`).
+The K689-RGB is a full-size wired ANSI mechanical keyboard with four extra shortcut keys above the numpad, built on a Sinowealth SH68F90A microcontroller. Only the wired version is supported here. If you have the wireless K689-RGB-PRO, use [k689_pro](../k689_pro/) instead; other wireless K689 models aren't supported. The stock USB ID (`258a:010c`) is shared with other keyboards, including the K689-RGB-PRO, so check the label on the back to make sure your model number starts with **K689** and ends with **-RGB** (for example, `K689WBB-RGB`).
 
 - **Keyboard Maintainer:** [mdmower](https://github.com/mdmower)
 - **Hardware Supported:** Wired Redragon K689-RGB with a Sinowealth SH68F90A MCU (stock USB ID `258a:010c`, QMK `5244:0689`)

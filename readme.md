@@ -6,17 +6,18 @@ _Use this software at your own risk. Flashing custom firmware can render your ha
 
 ## Supported Keyboards
 
-| Keyboard                                                     | Target          | MCU                 | Stock USB ID | QMK USB ID  | Status                         |
-| ------------------------------------------------------------ | --------------- | ------------------- | ------------ | ----------- | ------------------------------ |
-| [Redragon K551RGB-1 Mitra](keyboards/redragon/k551/)         | `redragon/k551` | Evision VS11K28A    | `320f:5000`  | `5244:0551` | Untested                       |
-| [Redragon K552RGB-2 Kumara](keyboards/redragon/k552/)        | `redragon/k552` | Evision VS11K28A    | `320f:5000`  | `5244:0552` | Tested on Windows 11           |
-| [Redragon K580RGB Vata](keyboards/redragon/k580/)            | `redragon/k580` | Evision VS11K33A    | `320f:5000`  | `5244:0580` | Tested on Linux and Windows 11 |
-| [Redragon K582RGB Surara](keyboards/redragon/k582/)          | `redragon/k582` | Evision VS11K28A    | `320f:5000`  | `5244:0582` | Tested on Linux and Windows 11 |
-| [Redragon K589RGB Shrapnel](keyboards/redragon/k589/)        | `redragon/k589` | Evision VS11K28A    | `320f:5000`  | `5244:0589` | Untested                       |
-| [Redragon K668-RGB Trundle](keyboards/redragon/k668/)        | `redragon/k668` | Sinowealth SH68F90A | `258a:0049`  | `5244:0668` | Tested on Linux and Windows 11 |
-| [Redragon K686-RGB-PRO Eisa](keyboards/redragon/k686/)       | `redragon/k686` | Sinowealth SH68F90A | `258a:010c`  | `5244:0686` | Tested on Linux and Windows 11 |
-| [Redragon K689-RGB Wyvern](keyboards/redragon/k689/)         | `redragon/k689` | Sinowealth SH68F90A | `258a:010c`  | `5244:0689` | Tested on Linux                |
-| [Redragon K761-RGB-PRO Wyvern LCD](keyboards/redragon/k761/) | `redragon/k761` | Sinowealth SH68F90A | `258a:019d`  | `5244:0761` | Tested on Linux                |
+| Keyboard                                                     | Target              | MCU                 | Stock USB ID | QMK USB ID  | Status                         |
+| ------------------------------------------------------------ | ------------------- | ------------------- | ------------ | ----------- | ------------------------------ |
+| [Redragon K551RGB-1 Mitra](keyboards/redragon/k551/)         | `redragon/k551`     | Evision VS11K28A    | `320f:5000`  | `5244:0551` | Untested                       |
+| [Redragon K552RGB-2 Kumara](keyboards/redragon/k552/)        | `redragon/k552`     | Evision VS11K28A    | `320f:5000`  | `5244:0552` | Tested on Windows 11           |
+| [Redragon K580RGB Vata](keyboards/redragon/k580/)            | `redragon/k580`     | Evision VS11K33A    | `320f:5000`  | `5244:0580` | Tested on Linux and Windows 11 |
+| [Redragon K582RGB Surara](keyboards/redragon/k582/)          | `redragon/k582`     | Evision VS11K28A    | `320f:5000`  | `5244:0582` | Tested on Linux and Windows 11 |
+| [Redragon K589RGB Shrapnel](keyboards/redragon/k589/)        | `redragon/k589`     | Evision VS11K28A    | `320f:5000`  | `5244:0589` | Untested                       |
+| [Redragon K668-RGB Trundle](keyboards/redragon/k668/)        | `redragon/k668`     | Sinowealth SH68F90A | `258a:0049`  | `5244:0668` | Tested on Linux and Windows 11 |
+| [Redragon K686-RGB-PRO Eisa](keyboards/redragon/k686/)       | `redragon/k686`     | Sinowealth SH68F90A | `258a:010c`  | `5244:0686` | Tested on Linux and Windows 11 |
+| [Redragon K689-RGB Wyvern](keyboards/redragon/k689/)         | `redragon/k689`     | Sinowealth SH68F90A | `258a:010c`  | `5244:0689` | Tested on Linux                |
+| [Redragon K689-RGB-PRO Wyvern](keyboards/redragon/k689_pro/) | `redragon/k689_pro` | Sinowealth SH68F90A | `258a:010c`  | `5244:1689` | Tested on Linux                |
+| [Redragon K761-RGB-PRO Wyvern LCD](keyboards/redragon/k761/) | `redragon/k761`     | Sinowealth SH68F90A | `258a:019d`  | `5244:0761` | Tested on Linux                |
 
 Many Redragon keyboards come in multiple hardware revisions, such as wireless variants or boards with Sonix ARM MCUs. **Your keyboard is only supported if both its model number and stock USB VID:PID match the table above.** The model number on the label can have extra letters before `-RGB` (for example, `K689WBB-RGB` is a K689-RGB). See each keyboard's directory for its keymaps, shortcuts, and hardware notes.
 
@@ -97,7 +98,7 @@ python -I util/evision_dump.py --out k580_stock.bin
 
 Keep `k580_stock.bin` somewhere safe. The first flash overwrites your keyboard's Evision bootloader, so this dump is your only copy of it and your only way back to stock firmware. On some units, `0xF400–0xFBFF` (part of the WCH factory bootloader area) reads back as zeros; that is normal and will not prevent you from restoring stock firmware.
 
-#### SH68F90A keyboards (`k668`, `k686`, `k689`, `k761`)
+#### SH68F90A keyboards (`k668`, `k686`, `k689`, `k689_pro`, `k761`)
 
 On wireless models, set the switch to wired mode (labeled OFF on some models) before backing up, flashing, or restoring firmware; both stock firmware and QMK disable USB in wireless modes.
 
