@@ -234,8 +234,13 @@ void led_dma_output(bool on) {
 void led_fx_set_color(uint8_t slot, uint8_t r, uint8_t g, uint8_t b) {
     __xdata uint8_t *p = led_dma_buf + ((uint16_t)slot << 2);
 
+#ifdef LED_DMA_SWAP_RED_GREEN
+    p[1] = g;
+    p[2] = r;
+#else
     p[1] = r;
     p[2] = g;
+#endif
     p[3] = b;
 }
 

@@ -15,6 +15,10 @@
  * group 7 of COMs 0-15 are the side lights.
  * Buffer: 4 bytes per LED at (c * 8 + n) * 4: intensity, red, green, blue.
  *
+ * Define LED_DMA_SWAP_RED_GREEN in the keyboard's config.h for boards with swapped red and green LED wiring.
+ * When set, led_fx_set_color() swaps the red and green bytes in the buffer; LED_DMA_BYTE() is unaffected and
+ * still indexes the controller's physical output bytes.
+ *
  * P4 is also the key matrix row input, so the LED interrupt reads the key rows of each COM
  * while the controller is inhibited between COMs.
  */
