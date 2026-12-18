@@ -120,9 +120,11 @@ _Static_assert((SCREEN_QUEUE & (SCREEN_QUEUE - 1)) == 0, "SCREEN_QUEUE: a power 
  * rather than sending them (a battery value above 100 would select a full-screen image on the other chip). */
 #define LCD_UNSET 0xFF
 
-/* 5-entry A2 send queue (matches stock). If a report arrives when the queue is full, we keep its latest state and
- * enqueue it once a slot frees up (stock 0x6360). */
+/* 5-entry A2 send queue (matches stock). Reports wait up to QUEUE_WAIT_MS for a free slot (see report_wait()). If the
+ * queue is still full, the latest state is saved and enqueued once a slot frees up; stock firmware does this immediately
+ * whenever the queue is full (stock 0x6360). */
 #define QUEUE_LEN 5
+#define QUEUE_WAIT_MS 100
 #define KIND_KEYBOARD 0x01
 #define KIND_CONSUMER 0x02
 #define KIND_FKEYS 0x04
@@ -194,6 +196,7 @@ static __xdata uint8_t  queue_size[QUEUE_LEN];
 static __xdata uint8_t  queue_head;
 static __xdata uint8_t  queue_count;
 static __xdata uint8_t  report_pending; /* Bitmask of KIND_ report types waiting for a free queue slot */
+static __xdata uint8_t  queue_waiting;  /* 1 while report_wait() is running link_task() */
 static __xdata uint8_t  kb_report[LINK_REPORT_MAX];
 #ifdef NKRO_ENABLE
 /* F13-F20 state (usages 0x68-0x6F, bit n = F13 + n) and the modifiers in the last 6-key report queued by
@@ -421,6 +424,25 @@ static void queue_next(void) {
     }
 }
 
+/* Runs the link for up to QUEUE_WAIT_MS until the A2 queue has a free slot, so bursts faster than the other chip can
+ * acknowledge them (such as VIA macros) all reach the host. Returns immediately if kind is already pending, so a link
+ * that stops acknowledging only delays the keyboard once. Re-entrant calls also return immediately, since link_task()
+ * can switch modes and release all keys. Reads RSTSTAT to restart the watchdog (datasheet 8.8), since the main loop does
+ * not run during long macros. */
+static void report_wait(uint8_t kind) {
+    uint16_t t = timer_read();
+
+    if (queue_waiting || (report_pending & kind)) {
+        return;
+    }
+    queue_waiting = 1;
+    while (queue_count >= QUEUE_LEN && timer_elapsed(t) < QUEUE_WAIT_MS) {
+        (void)RSTSTAT;
+        link_task();
+    }
+    queue_waiting = 0;
+}
+
 static uint8_t link_keyboard_leds(void) {
     return link_host_leds;
 }
@@ -430,6 +452,7 @@ static void link_send_keyboard(report_keyboard_t *report) {
     uint8_t *s = &report->mods;
     uint8_t  i;
 
+    report_wait(KIND_KEYBOARD);
     kb_report[0] = ID_KEYBOARD;
     for (i = 1; i < KEYBOARD_LEN; i++) {
         kb_report[i] = *s++;
@@ -447,6 +470,7 @@ static void link_send_nkro(report_nkro_t *report) {
     uint8_t *s = &report->mods;
     uint8_t  i;
 
+    report_wait(KIND_KEYBOARD);
     kb_report[0] = ID_NKRO;
     for (i = 1; i < LINK_REPORT_MAX - 1; i++) {
         kb_report[i] = *s++;
@@ -455,6 +479,7 @@ static void link_send_nkro(report_nkro_t *report) {
     kb_len                         = LINK_REPORT_MAX;
     report_add(KIND_KEYBOARD);
     if (*s != fkeys || (fkeys_mods && report->mods != fkeys_mods)) {
+        report_wait(KIND_FKEYS);
         fkeys      = *s;
         fkeys_mods = report->mods;
         report_add(KIND_FKEYS);
@@ -465,6 +490,7 @@ static void link_send_nkro(report_nkro_t *report) {
 /* System control reports are dropped; the stock protocol has no A2 report for them. */
 static void link_send_extra(report_extra_t *report) {
     if (report->report_id == REPORT_ID_CONSUMER) {
+        report_wait(KIND_CONSUMER);
         consumer_usage = report->usage;
         report_add(KIND_CONSUMER);
     }

@@ -69,7 +69,9 @@ _Static_assert(BITMAP + BITMAP_LEN == KEYBOARD_FRAME, "KEYBOARD_FRAME: the bitma
 /* The OFF frame starts at least this long after the last report frame: the stock firmware waits about 13 ms after it
  * releases the keys. */
 #define OFF_WAIT_MS 13
+/* Report queue capacity (in frames) and max wait for a free entry (see queue_wait()). */
 #define QUEUE_LEN 6
+#define QUEUE_WAIT_MS 100
 /* After all keys are released: a report with ErrorRollOver (0x01), the empty report GUARD_EMPTY_MS later, and the next
  * ErrorRollOver report GUARD_ROLLOVER_MS after that, GUARD_ROUNDS times */
 #define ERROR_ROLLOVER 0x01
@@ -105,7 +107,8 @@ static __code const uint8_t percent_steps[4] = {20, 10, 5, 2};
 #define CTRL_OFF 0x08
 #define CTRL_SLEEP 0x10
 #define CTRL_BATTERY 0x20
-/* Report frames that did not fit the queue: their current state is queued once an entry is free. */
+/* Report frames that did not get a queue entry within QUEUE_WAIT_MS: their current state is queued once an entry is
+ * free, and later reports of the same kind skip waiting while pending. */
 #define PENDING_KEYBOARD 0x01
 #define PENDING_EXTRA 0x02
 
@@ -485,6 +488,22 @@ static void queue_pending(void) {
     }
 }
 
+/* Runs the link for up to QUEUE_WAIT_MS until the queue has a free entry, so bursts faster than the frame interval (such
+ * as VIA macros) all reach the host. Returns immediately if kind is already pending, so a radio that stops accepting
+ * frames only delays the keyboard once. Reads RSTSTAT to restart the watchdog (datasheet 8.8), since the main loop does
+ * not run during long macros. */
+static void queue_wait(uint8_t kind) {
+    uint16_t t = timer_read();
+
+    if (pending & kind) {
+        return;
+    }
+    while (queue_count == QUEUE_LEN && timer_elapsed(t) < QUEUE_WAIT_MS) {
+        (void)RSTSTAT;
+        wireless_link_task();
+    }
+}
+
 static void set_bitmap(uint8_t usage) {
     if (usage < BITMAP_LEN * 8) {
         keyboard_frame[BITMAP + (usage >> 3)] |= 1 << (usage & 7);
@@ -515,6 +534,7 @@ static void bk3632_send_keyboard(report_keyboard_t *report) {
     uint8_t i;
     uint8_t any = report->mods;
 
+    queue_wait(PENDING_KEYBOARD);
     clear_keyboard_frame();
     keyboard_frame[2] = report->mods;
     for (i = 0; i < 5; i++) {
@@ -559,6 +579,7 @@ static void bk3632_send_nkro(report_nkro_t *report) {
     uint8_t          i, j, u, now, add;
     uint8_t          any = report->mods;
 
+    queue_wait(PENDING_KEYBOARD);
     for (i = 0; i < 5; i++) {
         u = keyboard_frame[KEY_CODES + i];
         if ((u >> 3) >= NKRO_REPORT_BITS || !(report->bits[u >> 3] & (1 << (u & 7)))) {
@@ -587,6 +608,7 @@ static void bk3632_send_nkro(report_nkro_t *report) {
 static void bk3632_send_extra(report_extra_t *report) {
     uint8_t i;
 
+    queue_wait(PENDING_EXTRA);
     if (report->report_id == REPORT_ID_SYSTEM) {
         system_bits = (report->usage >= SYSTEM_POWER_DOWN && report->usage <= SYSTEM_WAKE_UP) ? 1 << (report->usage - SYSTEM_POWER_DOWN) : 0;
     } else {
