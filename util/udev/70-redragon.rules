@@ -9,8 +9,8 @@
 # DEVPATH, ":1.1" is configuration 1, interface 1, so a rule can grant a single USB interface. The DEVPATH has the USB
 # IDs in upper-case hex.
 
-# Keyboards with an Evision CH555-family MCU: K551RGB-1, K552RGB-2, K580 RGB, K582RGB, and K589RGB. Flashing QMK on
-# these boards uses the WCH ISP bootloader, which also requires 70-wch-isp.rules.
+# Keyboards with an Evision CH555-family MCU: K551RGB-1, K552RGB-2, K556RGB, K580 RGB, K582RGB, and K589RGB. Flashing
+# QMK on these boards uses the WCH ISP bootloader, which also requires 70-wch-isp.rules.
 
 # Stock firmware (320f:5000), interface 1 only. The Evision vendor collection of interface 1 (usage page 0xFF1C, usage
 # 0x92) receives the commands for flash dump and bootloader entry. Interface 1 also sends the NKRO keyboard report
@@ -22,11 +22,13 @@ KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:320F:5000.*", MODE="0660", GROUP="plugde
 # the device.
 KERNEL=="hidraw*", DEVPATH=="*/0003:0C45:7687.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 
-# QMK on the K551, K552, K580, K582, and K589, interface 1 only. The product ID is the model number, for example
-# 5244:0580 for the K580. Interface 1 is raw HID (usage page 0xFF60, usage 0x61) and does not send keystrokes. VIA and
-# ch555_store.py open interface 1. Interface 0 (the boot keyboard) and interface 2 (NKRO and media keys) stay root-only.
+# QMK firmware on the K551, K552, K556, K580, K582, and K589 (interface 1 only). The product ID matches the model
+# number (e.g. 5244:0580 for the K580). Interface 1 is raw HID (usage page 0xFF60, usage 0x61), used by VIA and
+# ch555_store.py, and does not send keystrokes. Interface 0 (boot keyboard) and interface 2 (NKRO and media keys)
+# remain root-only.
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0551.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0552.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0556.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0580.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0582.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 KERNEL=="hidraw*", DEVPATH=="*:1.1/0003:5244:0589.*", MODE="0660", GROUP="plugdev", TAG+="uaccess"

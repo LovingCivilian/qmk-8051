@@ -20,7 +20,7 @@ except ImportError as e:                    # e.g. Smart App Control blocks the 
 
 # The interface-1 collection that the tools use, by USB ID. Other devices: interface 1 if it has one collection.
 IFACE1_PAGE = {(0x320f, 0x5000): 0xff1c, (0x0c45, 0x7687): 0x000c}
-IFACE1_PAGE.update({(0x5244, pid): 0xff60 for pid in (0x0580, 0x0552, 0x0551, 0x0582, 0x0589)})   # QMK raw HID
+IFACE1_PAGE.update({(0x5244, pid): 0xff60 for pid in (0x0580, 0x0552, 0x0551, 0x0556, 0x0582, 0x0589)})   # QMK raw HID
 CONTROL_TIMEOUT = 5.0                       # seconds; the Linux USB core's timeout for hidraw's control transfers
 
 GENERIC_READ_WRITE = 0xC0000000
