@@ -16,16 +16,16 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ),
     /* Fn layer: Fn+Esc enters the bootloader; Fn+F1-F12 match the keycap legends (screen brightness down/up, Alt+Tab,
      * Win+H, Win+D, search, media controls, volume); Fn+Win toggles Win Lock; Fn+Ctrl+Backspace clears saved settings
-     * and reboots. Lighting controls (hold Shift to reverse): Ins = mode, Home = hue, PgUp = saturation, Del =
-     * brightness, End = speed, PgDn = on/off. Fn+Q/W/E/R (BT1-BT3, 2.4G) and Fn+App (battery level) are no-ops until
-     * wireless support is added. */
+     * and reboots. Lighting (hold Shift to reverse): Ins = mode, Home = hue, PgUp = saturation, Del = brightness, End =
+     * speed, PgDn = on/off. Wireless: in BT, Fn+Q/W/E select BT1-BT3 (hold 3 s to pair); in 2.4G, Fn+R connects (hold 3
+     * s to pair a receiver); in either mode, Fn+App shows the battery level on the number row. */
     [1] = LAYOUT_fullsize_ansi(
         QK_BOOT, KC_BRID, KC_BRIU, RD_ATAB, LGUI(KC_H), LGUI(KC_D), KC_WSCH, KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, _______, _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, EE_CLR,  RD_KMODE, RD_KHUE, RD_KSAT, _______, _______, _______, _______,
-        _______, KC_NO,   KC_NO,   KC_NO,   KC_NO,   _______, _______, _______, _______, _______, _______, _______, _______, _______, RD_KVAL, RD_KSPD, RD_KTOG, _______, _______, _______, _______,
+        _______, RD_BT1,  RD_BT2,  RD_BT3,  RD_24G,  _______, _______, _______, _______, _______, _______, _______, _______, _______, RD_KVAL, RD_KSPD, RD_KTOG, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,
-        _______, GU_TOGG, _______, _______, _______, _______, KC_NO,   _______, _______, _______, _______, _______, _______
+        _______, GU_TOGG, _______, _______, _______, _______, RD_BATT, _______, _______, _______, _______, _______, _______
     ),
     /* MAC base layer, the MAC tables of the stock firmware: F1-F12 send screen brightness down and up, Ctrl+Up,
      * Voice Command, F11, GUI+Space, media keys, and volume. Left Win, Left Alt, Right Alt, and Right Ctrl send Left
@@ -42,9 +42,9 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [3] = LAYOUT_fullsize_ansi(
         QK_BOOT, KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  _______, _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, EE_CLR,  RD_KMODE, RD_KHUE, RD_KSAT, _______, _______, _______, _______,
-        _______, KC_NO,   KC_NO,   KC_NO,   KC_NO,   _______, _______, _______, _______, _______, _______, _______, _______, _______, RD_KVAL, RD_KSPD, RD_KTOG, _______, _______, _______, _______,
+        _______, RD_BT1,  RD_BT2,  RD_BT3,  RD_24G,  _______, _______, _______, _______, _______, _______, _______, _______, _______, RD_KVAL, RD_KSPD, RD_KTOG, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______,
-        _______, _______, _______, _______, _______, _______, KC_NO,   _______, _______, _______, _______, _______, _______
+        _______, _______, _______, _______, _______, _______, RD_BATT, _______, _______, _______, _______, _______, _______
     ),
 };

@@ -23,15 +23,36 @@
 #define LED_FX_COLUMNS MATRIX_ROWS
 #define LED_FX_ROWS 6
 #define LED_FX_SKIP_ENABLE
-/* Lighting settings are stored in the keyboard's EEPROM data block (LED_FX_SAVE_SIZE bytes; see led_fx.h). */
-#define EECONFIG_KB_DATA_SIZE 6
+/* The keyboard's EEPROM data block stores the lighting settings (LED_FX_SAVE_SIZE bytes; see led_fx.h) and the BT
+ * channel (wireless.h). */
+#define EECONFIG_KB_DATA_SIZE 7
+
+/* Wireless module (wireless.h): the 3-position switch connects P0.3 (2.4G) or P0.4 (BT) to GND, P4.4 is high on USB
+ * power, and P7.7 is low while charging. In led_fx_color(), it overrides key colors for the battery level display and
+ * turns off key lighting on low battery. */
+#define REDRAGON_WIRELESS
+#define WIRELESS_MODE_24G_PIN PORT0_3
+#define WIRELESS_MODE_BT_PIN PORT0_4
+#define WIRELESS_USB_POWER_PIN PORT4_4
+#define WIRELESS_CHARGE_PIN PORT7_7
+#define LED_FX_COLOR_HOOK
+#define BK3632_NAME_BT5 "K689 Wyvern Pro BT5.0"
+#define BK3632_NAME_BT3 "K689 Wyvern Pro BT3.0"
+/* Keep LEDs lit while USB is configured and not suspended, or in 2.4G/BT mode (where USB is stopped) unless the battery
+ * is critical (wireless_lit). */
+#ifndef __ASSEMBLER__
+extern __xdata unsigned char wireless_lit;
+#endif
+#define LED_PWM_LIT ((usb_configured && !usb_suspended) || wireless_lit)
 
 /* Enable RD_ATAB (Fn+F3) and RD_VCMD (MAC base layer F4); see redragon_sh68f90.h. */
 #define REDRAGON_ALT_TAB_KEY
 #define REDRAGON_VOICE_KEY
 
-/* Power down the MCU during USB suspend; key presses wake it if the host enabled remote wake-up (see k689_pro.c). */
+/* In USB suspend, the MCU idles at 128 kHz and wakes every 10 ms to poll the 3-position switch (wireless.c), since
+ * those pins have no wake interrupt. Key presses wake the MCU if the host enabled remote wake-up (k689_pro.c). */
 #define SH68F90_SUSPEND_SLEEP
+#define SH68F90_SUSPEND_POLL_MS 10
 
 /* The NKRO report has a 14-byte key bitmap (usages 0x00-0x6F) so that it fits a 16-byte packet of the shared
  * endpoint. The keymap has no keycode above 0x6F. */

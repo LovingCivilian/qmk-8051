@@ -58,11 +58,8 @@ void early_hardware_init_pre(void) {
     gpio_write_pin_high(PORT6_0);
 }
 
-static void mode_led_set(bool red);
-
 void keyboard_post_init_kb(void) {
     redragon_init();
-    mode_led_set(false);
     keyboard_post_init_user();
 }
 
@@ -116,36 +113,69 @@ bool led_update_kb(led_t led_state) {
     return res;
 }
 
-/* The M indicator is an RGB LED at matrix row 15, column 3, wired with green on PWM13, red on PWM14, and blue on PWM15,
- * so led_fx_set_color() takes (g, r, b) instead of (r, g, b). It reflects the charge status on P7.7, matching the stock
- * firmware on USB power with the switch at OFF: red while charging (P7.7 low), white otherwise. Because LEDs only light
- * while USB is configured (see led_pwm.h), M stays off without USB. P7.7 is polled every 10 ms and debounced over 20
- * consecutive low polls or 200 consecutive high polls. */
+/*
+ * The M indicator is an RGB LED at matrix row 15, column 3 (green = PWM13, red = PWM14, blue = PWM15), so
+ * led_fx_set_color() takes (g, r, b). Colors match the stock firmware: green for 2.4G, and blue, cyan, and purple for
+ * BT1-BT3. In order of precedence:
+ * - Low battery (on battery power): red blink after a key press, otherwise off (matching stock firmware, which hides
+ *   link state).
+ * - Pairing or connecting (2.4G/BT): blink the channel color.
+ * - USB power: red while charging; otherwise white when OFF, or the channel color in 2.4G/BT.
+ * - Battery power: channel color while connected, otherwise off.
+ * Color bitmask: 1 = red, 2 = green, 4 = blue.
+ */
 #define MODE_LED_SLOT (15 * LED_FX_ROWS + 3)
-#define CHARGE_POLL_MS 10
-#define CHARGE_LOW_POLLS 20
-#define CHARGE_HIGH_POLLS 200
+#define RED 1
+#define GREEN 2
+#define BLUE 4
+#define WHITE 7
+static __code const uint8_t channel_colors[4] = {GREEN, BLUE, GREEN | BLUE, RED | BLUE};
+static uint8_t              mode_led          = 0xFF;
 
-static uint16_t charge_poll_time;
-static uint8_t  charge_count;
-static bool     charging = false;
+void wireless_indicator_kb(void) {
+    uint8_t f       = wireless_indicator;
+    uint8_t channel = channel_colors[wireless_mode == WIRELESS_BT ? wireless_bt_channel : 0];
+    uint8_t c;
 
-static void mode_led_set(bool red) {
-    led_fx_set_color(MODE_LED_SLOT, red ? 0 : INDICATOR_VAL, INDICATOR_VAL, red ? 0 : INDICATOR_VAL);
+    if (f & WIRELESS_IND_LOW_BLINK) {
+        c = f & WIRELESS_IND_LOW_ON ? RED : 0;
+    } else if (wireless_battery_low) {
+        c = 0;
+    } else if (f & WIRELESS_IND_LINK_BLINK) {
+        c = f & WIRELESS_IND_LINK_ON ? channel : 0;
+    } else if (wireless_usb_power) {
+        c = wireless_charging ? RED : wireless_mode == WIRELESS_OFF ? WHITE : channel;
+    } else {
+        c = f & WIRELESS_IND_LINK_ON ? channel : 0;
+    }
+    if (c != mode_led) {
+        mode_led = c;
+        led_fx_set_color(MODE_LED_SLOT, c & GREEN ? INDICATOR_VAL : 0, c & RED ? INDICATOR_VAL : 0, c & BLUE ? INDICATOR_VAL : 0);
+    }
+}
+
+/* In idle sleep, set P4.1 high (matching stock firmware). To avoid current draw, disable pull-ups on any of the
+ * following pins that read low, leaving them as inputs: 3-position switch (P0.3, P0.4), MAC/WIN switch (P7.6), and
+ * charge status (P7.7). */
+#define SLEEP_PULLUPS_P0 0x18
+#define SLEEP_PULLUPS_P7 0xC0
+static uint8_t sleep_p0pcr;
+static uint8_t sleep_p7pcr;
+
+void wireless_sleep_kb(bool enter) {
+    if (enter) {
+        gpio_write_pin_high(PORT4_1);
+        sleep_p0pcr = P0PCR;
+        sleep_p7pcr = P7PCR;
+        P0PCR       = sleep_p0pcr & (P0 | (uint8_t)~SLEEP_PULLUPS_P0);
+        P7PCR       = sleep_p7pcr & (P7 | (uint8_t)~SLEEP_PULLUPS_P7);
+    } else {
+        P0PCR = sleep_p0pcr;
+        P7PCR = sleep_p7pcr;
+        gpio_write_pin_low(PORT4_1);
+    }
 }
 
 void housekeeping_task_kb(void) {
-    if (timer_elapsed(charge_poll_time) >= CHARGE_POLL_MS) {
-        bool low = !gpio_read_pin(PORT7_7);
-
-        charge_poll_time = timer_read();
-        if (low == charging) {
-            charge_count = 0;
-        } else if (++charge_count >= (low ? CHARGE_LOW_POLLS : CHARGE_HIGH_POLLS)) {
-            charging     = low;
-            charge_count = 0;
-            mode_led_set(charging);
-        }
-    }
     redragon_task();
 }
