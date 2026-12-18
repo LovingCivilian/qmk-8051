@@ -14,7 +14,8 @@
  * - Radio to MCU: starts with a type byte. Command replies (type 2: [0x02, cmd, 0x00, data...]) and type 8 frames end
  *   with the same checksum.
  *
- * Line settings, handshake states, frame timing, and frame order all match the stock firmware.
+ * Line settings, handshake states, frame timing, and frame order match the stock firmware, except that the driver waits
+ * for the radio's reply before starting the next frame (see REPLY_TIMEOUT_MS).
  */
 
 #include <stddef.h>
@@ -26,6 +27,10 @@
 /* P0.2 in P0CR */
 #define REQUEST_BIT 0x04
 #define TX_TIMEOUT_MS 10
+/* Wait for the radio's type 2 reply before starting the next frame, timing out REPLY_TIMEOUT_MS after the previous
+ * frame started. Sending a frame before the radio replies can cause it to drop the new frame; without this wait, BT
+ * report frames were lost when sent right after a status request. The stock firmware does not wait for replies. */
+#define REPLY_TIMEOUT_MS 10
 #define TX_MAX 32
 
 /* The BT names: type 0 for BT 5.0 (BLE), type 1 for BT 3.0. Each name frame has 32 bytes, with room for 27. The
@@ -141,6 +146,9 @@ static __xdata bool mock;
 static __xdata uint8_t          tx_buf[TX_MAX];
 static volatile __xdata uint8_t tx_busy;
 static __xdata uint16_t         tx_time;
+/* Set when a frame starts; cleared when a type 2 reply arrives or by reply_pending() once REPLY_TIMEOUT_MS has elapsed
+ * since tx_time. */
+static __xdata bool reply_wait;
 
 /* The start-up names: 1 and 2 after each name frame, 3 once NAME_WAIT_MS has passed after the second, when other frames
  * may follow */
@@ -234,6 +242,7 @@ static void tx_start(uint8_t len) {
     tx_pos          = 0;
     tx_busy         = 1;
     tx_time         = timer_read();
+    reply_wait      = true;
 #ifdef BK3632_STATS_ENABLE
     bk3632_stats.sent++;
     bk3632_stats.last_cmd = tx_buf[1];
@@ -256,6 +265,15 @@ static void tx_check_timeout(void) {
         }
         IEN1 |= bES0;
     }
+}
+
+/* Returns true while still waiting for a reply to the last frame. Clears reply_wait once REPLY_TIMEOUT_MS has elapsed
+ * since the frame started. */
+static bool reply_pending(void) {
+    if (reply_wait && timer_elapsed(tx_time) >= REPLY_TIMEOUT_MS) {
+        reply_wait = false;
+    }
+    return reply_wait;
 }
 
 static void send_short(uint8_t cmd, uint8_t p1, uint8_t p2) {
@@ -402,6 +420,9 @@ static void parse(const __xdata uint8_t *f, uint8_t n) {
 #ifdef BK3632_STATS_ENABLE
     bk3632_stats.received++;
 #endif
+    if (type == 2) {
+        reply_wait = false;
+    }
     if (type == 2 || type == 8) {
         if (n < 3 || !checksum_ok(f, n) || (type == 2 && f[1] == CMD_STATUS && n != 10) || (type == 8 && n != 22)) {
 #ifdef BK3632_STATS_ENABLE
@@ -667,7 +688,7 @@ void wireless_link_task(void) {
     queue_pending();
     guard_task();
 
-    if (tx_busy) {
+    if (tx_busy || reply_pending()) {
         return;
     }
     if (names_sent < 3) {
@@ -737,7 +758,7 @@ void wireless_link_task(void) {
 }
 
 bool bk3632_request_status(void) {
-    if (tx_busy || !P4_7 || names_sent < 3) {
+    if (tx_busy || reply_pending() || !P4_7 || names_sent < 3) {
         return false;
     }
     send_status();
@@ -771,11 +792,11 @@ void wireless_link_off(void) {
 void wireless_link_reset_bonds(void) {
     uint16_t t = timer_read();
 
-    while ((tx_busy || !P4_7) && timer_elapsed(t) < RESET_REPLY_MS) {
+    while ((tx_busy || reply_pending() || !P4_7) && timer_elapsed(t) < RESET_REPLY_MS) {
         tx_check_timeout();
         end_frame();
     }
-    if (tx_busy || !P4_7) {
+    if (tx_busy || reply_pending() || !P4_7) {
         return;
     }
     bk3632_frame_len = 0;
@@ -792,11 +813,11 @@ void wireless_link_reset_bonds(void) {
 static void send_sleep_frame(uint8_t cmd, uint8_t p1, uint8_t p2) {
     uint16_t t = timer_read();
 
-    while ((tx_busy || !P4_7) && timer_elapsed(t) < TX_TIMEOUT_MS) {
+    while ((tx_busy || reply_pending() || !P4_7) && timer_elapsed(t) < TX_TIMEOUT_MS) {
         tx_check_timeout();
         end_frame();
     }
-    if (!tx_busy && P4_7) {
+    if (!tx_busy && !reply_pending() && P4_7) {
         send_short(cmd, p1, p2);
     }
     t = timer_read();
