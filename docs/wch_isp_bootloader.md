@@ -50,7 +50,7 @@ python3 -I util/evision_wch_switch.py redragon_k580_via.bin k580_stock.bin
 
 The script performs four steps automatically:
 
-1. Dumps a verified 64 KB backup of the entire flash (including the Evision bootloader) to `k580_stock.bin` using `util/evision_dump.py`. If `k580_stock.bin` already exists (for example, from Step 1 of the [Getting Started guide](../readme.md#getting-started)), the script reads the flash again and only continues if they match. **Keep this file safe. It is the only copy of your keyboard's Evision bootloader.**
+1. Dumps a verified 64 KB backup of the entire flash (including the Evision bootloader) to `k580_stock.bin` using `util/evision_dump.py`. If `k580_stock.bin` already exists (for example, from Step 1 of the [Getting Started guide](../readme.md#getting-started)), the script skips the dump and uses the existing file. **Keep this file safe. It is the only copy of your keyboard's Evision bootloader.**
 2. Reboots the keyboard from stock firmware into the Evision bootloader.
 3. Flashes a small stepping-stone binary (`util/evision_wch_stone.bin`) through the Evision bootloader to jump into the WCH bootloader at `0xF400` with `P1.5` pulled low.
 4. Flashes `redragon_k580_via.bin` through the WCH bootloader (`4348:55e0`) via `util/wch_isp.py` (prompting for a USB replug if required by the chip).

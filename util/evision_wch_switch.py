@@ -16,11 +16,10 @@ through the four steps to switch bootloaders, stopping if any step fails:
 
   python3 -I util/evision_wch_switch.py IMAGE (DUMP | --no-backup) [--expect VID:PID]
 
-If a step fails, run the same command again: the script checks whether the keyboard is in the stock firmware, in the
-Evision bootloader, or in the WCH bootloader, and continues from there so long as DUMP exists from an earlier run. The
-script never overwrites a DUMP that exists. While the keyboard still runs the stock firmware, the script reads the flash
-again and continues only if the two dumps are identical in 0x0000-0xEFFF, the range that a restore writes. It refuses a
-DUMP that is not 64 KB, has no boot marker at 0x27C0, or does not contain the Evision bootloader.
+If a step fails, run the same command again. The script detects whether the keyboard is running stock firmware, in the
+Evision bootloader, or in the WCH bootloader, and picks up from there as long as DUMP exists from an earlier run. It
+never overwrites an existing DUMP; instead, it skips step 1 and uses the file without re-reading the flash. It still
+rejects a DUMP that isn't 64 KB, lacks a boot marker at 0x27C0, or doesn't contain the Evision bootloader.
 
 You can also switch a keyboard already running a QMK image that enters the Evision bootloader on Fn+Esc: press Fn+Esc,
 then run the script with a 64 KB dump from evision_dump.py or an earlier run of this script. Passing --no-backup skips
@@ -39,7 +38,6 @@ import importlib.util
 import os
 import subprocess
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STONE = os.path.join(HERE, "evision_wch_stone.bin")
@@ -48,7 +46,6 @@ EVISION_ID = (0x0c45, 0x7687)
 WCH_ID = (0x4348, 0x55e0)
 NAMES = {STOCK_ID: "stock firmware", EVISION_ID: "Evision bootloader", WCH_ID: "WCH bootloader"}
 FLASH_SIZE = 0x10000
-CODE_SIZE = 0xf000                               # wch_isp.py writes 0x0000-0xEFFF of a dump; the data flash follows
 MARKER, MARKER_ADDR = bytes.fromhex("aa5533cc"), 0x27c0
 EVISION_END = 0x2800
 EVISION_DESCRIPTOR = bytes.fromhex("450c8776")   # 0c45:7687 in the Evision bootloader's device descriptor
@@ -142,19 +139,6 @@ def accept_dump(path):
                          % (path, "\n  ".join(bad)))
 
 
-def compare_dump(fresh, existing):
-    """Exit unless the dump just read into fresh equals the file at existing in 0x0000-0xEFFF. Remove fresh either
-    way. The data flash above may differ: QMK keeps its settings there, and a restore does not write it."""
-    a, b = read_dump(fresh), read_dump(existing)
-    os.remove(fresh)
-    if a[:CODE_SIZE] != b[:CODE_SIZE]:
-        first = next(i for i in range(CODE_SIZE) if a[i] != b[i])
-        raise SystemExit("%s exists and differs from this keyboard's flash, first at 0x%04X. The script does not "
-                         "overwrite it: name a new file. Nothing has been changed on the keyboard." % (existing, first))
-    print("\ndump    : %s is identical to the flash read now%s" % (
-        existing, " in 0x0000-0xEFFF; the data flash differs, which holds QMK's settings" if a != b else ""))
-
-
 def usb_id(s):
     """argparse type for --expect: VID:PID in hex."""
     try:
@@ -172,7 +156,7 @@ def main():
     ap.add_argument("dump", nargs="?", help="file for the 64 KB dump of the keyboard's flash")
     ap.add_argument("--no-backup", action="store_true",
                     help="switch without a 64 KB dump (you won't be able to restore the Evision bootloader or stock "
-                         "firmware)")
+                         "firmware if you don't already have a backup)")
     ap.add_argument("--expect", type=usb_id, help="VID:PID that QMK enumerates as, passed on to wch_isp.py")
     a = ap.parse_args()
     if a.no_backup and a.dump:
@@ -199,10 +183,9 @@ def main():
     print("\nkeyboard: %s (%04x:%04x)" % (NAMES[state], *state))
 
     steps = []                                           # (command, what to do after it succeeded)
-    temp = None                                          # the file of the second read, while it exists
     if a.no_backup:
         print("dump    : none (--no-backup); you won't be able to restore the Evision bootloader or stock firmware "
-              "after switching")
+              "after switching if you don't already have a backup")
         if state == STOCK_ID:
             steps.append((tool("evision_flash.py", "enter"), None))
     elif state == STOCK_ID:
@@ -211,13 +194,7 @@ def main():
             if bad:
                 raise SystemExit("%s exists and is not a dump the script accepts:\n  %s\nThe script does not "
                                  "overwrite it: name a new file." % (a.dump, "\n  ".join(bad)))
-            print("dump    : %s exists; the flash is read again, and the script continues only if both are identical"
-                  % a.dump)
-            fd, fresh = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(a.dump)),
-                                         prefix=os.path.basename(a.dump) + ".", suffix=".new")
-            os.close(fd)
-            temp = fresh
-            steps.append((tool("evision_dump.py", "--out", fresh), lambda: compare_dump(fresh, a.dump)))
+            print("dump    : %s holds the Evision bootloader and the boot marker" % a.dump)
         else:
             steps.append((tool("evision_dump.py", "--out", a.dump), lambda: accept_dump(a.dump)))
         steps.append((tool("evision_flash.py", "enter"), None))
@@ -239,15 +216,13 @@ def main():
         print("  " + show(cmd))
     for cmd, after in steps:
         if not run(cmd):
-            if temp and os.path.exists(temp):
-                os.remove(temp)
             raise SystemExit("\nstopped at this step. Run the same evision_wch_switch.py command again to "
                              "continue from the keyboard's current state.")
         if after:
             after()
     if a.no_backup:
         print("\nswitched: the keyboard is now running QMK with the WCH bootloader. Since it was switched without a "
-              "dump, you cannot restore the Evision bootloader or stock firmware.")
+              "dump, you cannot restore the Evision bootloader or stock firmware if you don't already have a backup.")
     else:
         print("\nswitched: the keyboard runs QMK with the WCH bootloader. Keep %s: flashing it with wch_isp.py "
               "returns the keyboard to the Evision bootloader and the stock firmware." % a.dump)

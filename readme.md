@@ -144,7 +144,7 @@ The first flash replaces the Evision bootloader with the WCH bootloader so QMK c
 python -I util/evision_wch_switch.py redragon_k580_default.bin k580_stock.bin
 ```
 
-The script reads the keyboard's flash storage again and only continues if it matches the backup (`k580_stock.bin`). It then restarts the keyboard to the Evision bootloader, flashes a small stepping-stone image that boots into the WCH bootloader, and finally flashes QMK through the WCH bootloader. If anything fails along the way, run the same command again and it will pick up from where it left off. See [WCH ISP Bootloader](docs/wch_isp_bootloader.md) for details.
+The script starts by checking that `k580_stock.bin` is a 64 KB backup containing the Evision bootloader and its boot marker. It then restarts the keyboard into the Evision bootloader, flashes a small stepping-stone image that boots into the WCH bootloader, and finally flashes QMK through the WCH bootloader. If anything fails along the way, run the same command again and it will pick up where it left off. See [WCH ISP Bootloader](docs/wch_isp_bootloader.md) for details.
 
 If your keyboard is already running a QMK image that enters the Evision bootloader (`0c45:7687`) on **Fn+Esc**, press **Fn+Esc** and run the same command with your previously dumped stock backup. If you don't have a backup of stock, replace `k580_stock.bin` with `--no-backup`, though you won't be able to restore the Evision bootloader or stock firmware afterwards.
 
