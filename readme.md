@@ -10,6 +10,7 @@ _Use this software at your own risk. Flashing custom firmware can render your ha
 | ------------------------------------------------------------ | ------------------- | ------------------- | ------------ | ----------- | ------------------------------ |
 | [Redragon K551RGB-1 Mitra](keyboards/redragon/k551/)         | `redragon/k551`     | Evision VS11K28A    | `320f:5000`  | `5244:0551` | Untested                       |
 | [Redragon K552RGB-2 Kumara](keyboards/redragon/k552/)        | `redragon/k552`     | Evision VS11K28A    | `320f:5000`  | `5244:0552` | Tested on Windows 11           |
+| [Redragon K556RGB Devarajas](keyboards/redragon/k556/)       | `redragon/k556`     | Evision VS11K28A    | `320f:5000`  | `5244:0556` | Tested on Linux                |
 | [Redragon K580RGB Vata](keyboards/redragon/k580/)            | `redragon/k580`     | Evision VS11K33A    | `320f:5000`  | `5244:0580` | Tested on Linux and Windows 11 |
 | [Redragon K582RGB Surara](keyboards/redragon/k582/)          | `redragon/k582`     | Evision VS11K28A    | `320f:5000`  | `5244:0582` | Tested on Linux and Windows 11 |
 | [Redragon K589RGB Shrapnel](keyboards/redragon/k589/)        | `redragon/k589`     | Evision VS11K28A    | `320f:5000`  | `5244:0589` | Untested                       |
@@ -85,7 +86,7 @@ In the examples below, replace `k580` / `5244:0580` (for CH555 keyboards) or `k6
 
 Always back up your factory firmware before flashing QMK for the first time.
 
-#### CH555 keyboards (`k551`, `k552`, `k580`, `k582`, `k589`)
+#### CH555 keyboards (`k551`, `k552`, `k556`, `k580`, `k582`, `k589`)
 
 Make sure the keyboard shows up with stock firmware (`status` reports `app`), then dump the full 64 KB flash:
 

@@ -8,8 +8,8 @@ Before your first flash, keep a few things in mind:
 
 - **Linux and Windows only:** macOS is not supported. On Windows, the WCH bootloader is not a HID device, so `util/wch_isp.py` and `util/evision_wch_switch.py` require a one-time WinUSB driver installation with administrator privileges (see below).
 - **Overwrites the stock Evision bootloader:** Flashing an image linked at `0x0000` erases the Evision bootloader at `0x0000–0x27FF`. Restoring the stock bootloader and firmware requires the full 64 KB flash dump saved before switching.
-- **Requires a USB replug on every flash on the K580RGB:** On the K580RGB's VS11K33A chip, the WCH bootloader cannot read flash (for verification) when entered via a software jump. On every flash, `util/wch_isp.py` erases the flash, prompts you to unplug and reconnect the keyboard so it boots directly into the WCH bootloader, and then writes and verifies the image. (On the K582RGB's VS11K28A, flashing completes in a single session without replugging.)
-- **Tested hardware:** Switching to the WCH bootloader and restoring stock firmware have been tested on the K580RGB and K582RGB.
+- **K580RGB requires a USB replug on every flash:** On its VS11K33A chip, the WCH bootloader can't read flash back for verification after a software jump. Because of this, `util/wch_isp.py` erases the flash, prompts you to unplug and reconnect the keyboard so it boots straight into the bootloader, and then writes and verifies the image. The K556RGB and K582RGB flash in a single session without replugging.
+- **Tested hardware:** Switching to the WCH bootloader and restoring stock firmware have been tested on the K556RGB, K580RGB, and K582RGB.
 - **Second keyboard required:** Keep a spare keyboard plugged in, as your target keyboard cannot type while in the bootloader.
 
 Before running the scripts:
@@ -33,7 +33,7 @@ Before running the scripts:
 Every CH555 keymap builds for the WCH bootloader (`"bootloader": "wch-isp"` in `keyboard.json`). The application region spans `0x0000–0xEFFF`, with `via` and `macro` keymaps reserving `0xDF80–0xEFFF` for their code-flash EEPROM store.
 
 ```sh
-# Replace k580 with your keyboard directory (k551, k552, k580, k582, or k589)
+# Replace k580 with your keyboard directory (k551, k552, k556, k580, k582, or k589)
 qmk compile -kb redragon/k580 -km via
 ```
 
