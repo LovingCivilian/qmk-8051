@@ -2,7 +2,7 @@
 
 #include "k686.h"
 #include "led_pwm.h"
-#include "radio.h"
+#include "bk3632.h"
 #include "usb_device.h"
 
 /* The switch pins P0.6 and P0.7 connect to GND at 2.4G and BT, and P7.5-P7.7 keep the levels of the stock firmware
@@ -16,13 +16,16 @@ __xdata uint8_t redragon_kb_settings[REDRAGON_KB_SETTINGS];
 #define bt_channel redragon_kb_settings[1]
 
 /*
- * Every pin at the direction, pull-up and level of the stock firmware in wired mode. The key matrix rows (also the
- * LED columns) are outputs, high. The six key inputs, the knob (P0.3, P4.1), the MAC/WIN switch (P0.4) and the
- * 3-position switch (P0.6, P0.7) are inputs with pull-ups: a switch position connects its pin to GND. The LED
- * channels on P1-P3 are outputs, low. P4.4 (high with USB power) and P4.7 (from the radio) are inputs without
- * pull-ups, P7.7 (low while the charger charges) is an input with pull-up, and P7.5 and P7.6 are outputs, low.
- * The radio's lines (radio.c): TXD (P5.5) is an output, high, until the EUART sends its first byte, and RXD (P5.6)
- * and P0.2 are inputs without pull-ups. P0.0 and P0.1 are the USB pins. The levels are written before the directions.
+ * Configure all pins to match the stock firmware in wired mode (levels are written before directions):
+ * - Key matrix rows (also LED columns): output, high.
+ * - Six key inputs, knob (P0.3, P4.1), MAC/WIN switch (P0.4), and 3-position switch (P0.6, P0.7): input with pull-up
+ *   (switch positions connect their pins to GND).
+ * - LED channels (P1-P3): output, low.
+ * - P4.4 (high with USB power) and P4.7 (from radio): input, no pull-up.
+ * - P7.7 (low while charging): input with pull-up; P7.5 and P7.6: output, low.
+ * - Radio lines (bk3632.c): TXD (P5.5) is output, high until the EUART sends its first byte; RXD (P5.6) and P0.2 are
+ *   inputs without pull-ups.
+ * - P0.0 and P0.1: USB pins.
  */
 static void port_init(void) {
     P0    = 0x24;
@@ -69,7 +72,7 @@ void keyboard_post_init_kb(void) {
     if (bt_channel < 1 || bt_channel > 3) {
         bt_channel = 1;
     }
-    radio_init();
+    wireless_link_init();
     keyboard_post_init_user();
 }
 
@@ -84,7 +87,7 @@ __attribute__((weak)) bool k686_usb_at_radio(void) {
     return false;
 }
 
-static uint8_t k686_mode = RADIO_OFF;
+static uint8_t k686_mode = WIRELESS_OFF;
 static bool    usb_stopped;
 
 /* Idle sleep in 2.4G and BT modes, without USB power and with the USB device stopped (a keymap may keep USB running).
@@ -117,8 +120,8 @@ static bool    battery_critical;
 static uint8_t blink_changes;
 static uint8_t blink_polls;
 
-/* The keys are released through the driver of the mode that ends. At OFF the radio receives its OFF frames after those
- * releases (radio.c). */
+/* Release keys through the outgoing mode's driver. When entering OFF, the radio receives its OFF frames after those
+ * releases (bk3632.c). */
 static void set_mode(uint8_t mode) {
     if (mode == k686_mode) {
         return;
@@ -126,15 +129,15 @@ static void set_mode(uint8_t mode) {
     clear_keyboard();
     link_key  = 0;
     idle_time = timer_read32();
-    if (mode != RADIO_OFF) {
+    if (mode != WIRELESS_OFF) {
         if (!usb_stopped && !k686_usb_at_radio()) {
             usb_device_stop();
             usb_stopped = true;
         }
-        host_set_driver(&radio_driver);
-        radio_connect(mode == RADIO_BT ? bt_channel : 0, false);
+        host_set_driver(&wireless_link_driver);
+        wireless_link_connect(mode == WIRELESS_BT ? bt_channel : 0, false);
     } else {
-        radio_disconnect();
+        wireless_link_off();
         host_set_driver(k686_usb_driver);
         if (usb_stopped) {
             usb_device_init();
@@ -150,7 +153,7 @@ static void select_channel(uint8_t ch, bool pair) {
         bt_channel = ch;
         redragon_save_settings();
     }
-    radio_connect(ch, pair);
+    wireless_link_connect(ch, pair);
 }
 
 /* K686_ATAB: the first press holds Alt. If pressed on a layer above the base layer, Alt is released when that layer
@@ -180,7 +183,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         if (record->event.pressed) {
             reset_armed = (get_mods() & MOD_MASK_CTRL) != 0;
         } else if (reset_armed) {
-            radio_reset_bonds();
+            wireless_link_reset_bonds();
         }
     }
     if (!redragon_process_record(keycode, record)) {
@@ -224,7 +227,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         uint8_t key = keycode - K686_BT1 + 1;
 
         if (record->event.pressed) {
-            if (k686_mode == (key == LINK_KEY_24G ? RADIO_24G : RADIO_BT)) {
+            if (k686_mode == (key == LINK_KEY_24G ? WIRELESS_24G : WIRELESS_BT)) {
                 link_key        = key;
                 link_key_time   = timer_read();
                 link_key_paired = false;
@@ -361,7 +364,7 @@ _Static_assert(INDICATOR_VAL == 208, "battery_red, battery_green: the key colors
 #define SWITCH_POLLS 10
 
 static uint8_t switch_position(void) {
-    return !gpio_read_pin(PORT0_7) ? RADIO_24G : !gpio_read_pin(PORT0_6) ? RADIO_BT : RADIO_OFF;
+    return !gpio_read_pin(PORT0_7) ? WIRELESS_24G : !gpio_read_pin(PORT0_6) ? WIRELESS_BT : WIRELESS_OFF;
 }
 
 /* The M LED (matrix row 11, column 5) at 2.4G and BT: white at 2.4G, and blue, red, or green for BT1-BT3, blinking
@@ -378,23 +381,24 @@ static bool     charging = false;
 static uint8_t  battery_led;
 static uint8_t  critical_count;
 static uint8_t  recovered_count;
-static uint8_t  switch_next = RADIO_OFF;
+static uint8_t  switch_next = WIRELESS_OFF;
 static uint8_t  switch_count;
 static uint8_t  mode_led;
 static uint8_t  mode_led_count;
 static bool     mode_led_blink;
-/* The percent that the number row shows, RADIO_NO_PERCENT for none; the key lighting is off */
-static uint8_t light_percent = RADIO_NO_PERCENT;
+/* light_percent: percent shown on the number row (WIRELESS_NO_PERCENT for none); light_off: set while the battery is
+ * low or critical to turn key lighting off. */
+static uint8_t light_percent = WIRELESS_NO_PERCENT;
 static bool    light_off;
 
 static void mode_led_task(void) {
-    uint8_t half = radio_link == 1 ? 8 : radio_link == 2 ? 25 : 0;
+    uint8_t half = wireless_link_state == 1 ? 8 : wireless_link_state == 2 ? 25 : 0;
     uint8_t color;
 
-    if (k686_mode == RADIO_OFF || radio_link == 0 || radio_link > 3 || battery_critical) {
+    if (k686_mode == WIRELESS_OFF || wireless_link_state == 0 || wireless_link_state > 3 || battery_critical) {
         color = 0;
     } else {
-        color = mode_led_colors[k686_mode == RADIO_BT ? bt_channel : 0];
+        color = mode_led_colors[k686_mode == WIRELESS_BT ? bt_channel : 0];
         if (half) {
             if (++mode_led_count >= half) {
                 mode_led_count = 0;
@@ -412,10 +416,10 @@ static void mode_led_task(void) {
 }
 
 static void battery_check(void) {
-    uint16_t v        = radio_battery;
+    uint16_t v        = bk3632_battery;
     bool     critical = battery_critical;
 
-    if (usb_power || k686_mode == RADIO_OFF) {
+    if (usb_power || k686_mode == WIRELESS_OFF) {
         battery_low     = false;
         critical        = false;
         critical_count  = 0;
@@ -461,8 +465,8 @@ static void battery_led_task(void) {
             }
         } else if (usb_power) {
             c = charging ? 1 : NUMBER_KEYS;
-        } else if (k686_mode != RADIO_OFF && radio_percent != RADIO_NO_PERCENT) {
-            c = radio_percent + 9;
+        } else if (k686_mode != WIRELESS_OFF && wireless_link_percent != WIRELESS_NO_PERCENT) {
+            c = wireless_link_percent + 9;
             c = c / 10 + 1;
         }
     }
@@ -474,11 +478,11 @@ static void battery_led_task(void) {
 
 /* The key lighting is rendered again when what led_fx_color() gives changes. */
 static void light_task(void) {
-    uint8_t p   = RADIO_NO_PERCENT;
+    uint8_t p   = WIRELESS_NO_PERCENT;
     bool    off = battery_low || battery_critical;
 
-    if (battery_key && k686_mode != RADIO_OFF && !battery_critical) {
-        p = radio_percent;
+    if (battery_key && k686_mode != WIRELESS_OFF && !battery_critical) {
+        p = wireless_link_percent;
     }
     if (p != light_percent || off != light_off) {
         light_percent = p;
@@ -490,7 +494,7 @@ static void light_task(void) {
 void led_fx_color(uint8_t slot, __data uint8_t *rgb) {
     uint8_t k, f, t, v;
 
-    if (light_percent != RADIO_NO_PERCENT) {
+    if (light_percent != WIRELESS_NO_PERCENT) {
         k = slot / LED_FX_ROWS;
         if (slot - k * LED_FX_ROWS == NUMBER_ROW && k < NUMBER_KEYS) {
             t = light_percent + 10;
@@ -533,17 +537,17 @@ static bool idle_sleep_poll(void) {
     return ++sleep_power_count >= POWER_POLLS;
 }
 
-/* Put the radio to sleep first (radio_sleep()), then idle the MCU at 128 kHz (mcs51_idle_poll()) with LEDs and key
- * scanning off, every strobe low, and key presses waking the MCU via INT4 (led_pwm.h). P7.5 is set high and P7.6 low,
- * matching the stock firmware. Because any key already held on entry is already pulling its input low, waking requires
- * pressing another key or releasing and re-pressing the held one. */
+/* Put the radio to sleep first (wireless_link_sleep()), then idle the MCU at 128 kHz (mcs51_idle_poll()) with LEDs and
+ * key scanning off and all strobes low so key presses wake the MCU via INT4 (led_pwm.h). Set P7.5 high and P7.6 low to
+ * match the stock firmware. Any key held on entry is already pulling its input low, so waking requires pressing another
+ * key or releasing and re-pressing the held one. */
 static void idle_sleep(void) {
     uint8_t ien0, ien1, p0pcr, p4pcr, p7pcr, row;
 
     clear_keyboard();
-    radio_sleep();
-    /* Skip idle sleep and re-wake the radio if any key changed during radio_sleep(): matrix_get_row() still holds the
-     * last scan while led_pwm_keys reflects the latest LED phase. */
+    wireless_link_sleep();
+    /* Skip idle sleep and re-wake the radio if any key changed during wireless_link_sleep(). matrix_get_row() still
+     * holds the last scan, while led_pwm_keys reflects the latest LED phase. */
     for (row = 0; row < MATRIX_ROWS; row++) {
         if (matrix_get_row(row) != led_pwm_keys[row]) {
             break;
@@ -577,18 +581,18 @@ static void idle_sleep(void) {
         IEN1 = ien1;
         IEN0 = ien0;
     }
-    radio_wake();
+    wireless_link_wake();
     idle_time = timer_read32();
     wake_time = idle_time;
 }
 
 static void idle_task(void) {
-    if ((radio_link == 3 && last_link != 3) || radio_type8) {
-        idle_time   = timer_read32();
-        radio_type8 = false;
+    if ((wireless_link_state == 3 && last_link != 3) || wireless_link_activity) {
+        idle_time              = timer_read32();
+        wireless_link_activity = false;
     }
-    last_link = radio_link;
-    if (k686_mode == RADIO_OFF || !usb_stopped || usb_power) {
+    last_link = wireless_link_state;
+    if (k686_mode == WIRELESS_OFF || !usb_stopped || usb_power) {
         return;
     }
     if (battery_critical ? timer_elapsed32(wake_time) >= CRITICAL_AWAKE_MS : timer_elapsed32(idle_time) >= K686_IDLE_SLEEP_MS && last_input_activity_elapsed() >= K686_IDLE_SLEEP_MS) {
@@ -652,7 +656,7 @@ void housekeeping_task_kb(void) {
         } else if (++power_count >= POWER_POLLS) {
             usb_power   = level;
             power_count = 0;
-            radio_set_usb_power(level);
+            wireless_link_usb_power(level);
             if (!level) {
                 idle_time = timer_read32();
             }
@@ -675,5 +679,5 @@ void housekeeping_task_kb(void) {
         alt_tab_active = false;
     }
     redragon_task();
-    radio_task();
+    wireless_link_task();
 }

@@ -1,35 +1,42 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 
 /*
- * The link to the radio: the EUART in mode 1 (8 data bits, 1 stop bit) on TXD P5.5 and RXD P5.6, at
- * 24 MHz / (16 * 5 + 12) = 260870 baud, and two more lines. The MCU drives P0.2 low while it sends a frame, and the
- * radio holds P4.7 low while it sends one; the MCU starts a frame only while P4.7 is high. These are the stock
- * firmware's settings and line states.
+ * Beken BK3632 radio link driver (implements the wireless.h interface).
  *
- * A frame to the radio is 0x01, a command, its parameters, and a checksum: 0x55 minus the sum of the bytes before it.
- * Commands without a report have three parameters. A frame from the radio starts with its type. A reply to a command
- * (type 2: 02, the command, 00, the data) and type 8 end with the same checksum.
+ * Hardware interface:
+ * - EUART mode 1 (8 data bits, 1 stop bit) on TXD P5.5 and RXD P5.6 at 24 MHz / (16 * 5 + 12) = 260870 baud.
+ * - Two handshake lines: the MCU drives P0.2 low while sending a frame, and the radio holds P4.7 low while sending. The
+ *   MCU only starts a frame when P4.7 is high.
  *
- * The timing and the order of the frames are those of the stock firmware.
+ * Frame format:
+ * - MCU to radio: [0x01, cmd, params..., checksum], where checksum = 0x55 - sum(preceding bytes). Commands without a
+ *   report have three parameters.
+ * - Radio to MCU: starts with a type byte. Command replies (type 2: [0x02, cmd, 0x00, data...]) and type 8 frames end
+ *   with the same checksum.
+ *
+ * Line settings, handshake states, frame timing, and frame order all match the stock firmware.
  */
 
 #include <stddef.h>
-#include "radio.h"
+#include "bk3632.h"
 #include "mcs51_isr.h"
 #include "timer.h"
 #include "wait.h"
 
 /* P0.2 in P0CR */
 #define REQUEST_BIT 0x04
-#define RADIO_TX_TIMEOUT_MS 10
+#define TX_TIMEOUT_MS 10
 #define TX_MAX 32
 
 /* The BT names: type 0 for BT 5.0 (BLE), type 1 for BT 3.0. Each name frame has 32 bytes, with room for 27. The
  * stock firmware sends them at start-up and waits about 32 ms after each before the next frame. */
 #define NAME_FRAME 32
 #define NAME_WAIT_MS 32
-static __code const char name_bt5[] = "K686 Eisa Pro BT5.0";
-static __code const char name_bt3[] = "K686 Eisa Pro BT3.0";
+#if !defined(BK3632_NAME_BT5) || !defined(BK3632_NAME_BT3)
+#    error "BK3632_NAME_BT5 and BK3632_NAME_BT3 are not defined"
+#endif
+static __code const char name_bt5[] = BK3632_NAME_BT5;
+static __code const char name_bt3[] = BK3632_NAME_BT3;
 _Static_assert(sizeof(name_bt5) - 1 <= NAME_FRAME - 5 && sizeof(name_bt3) - 1 <= NAME_FRAME - 5, "BT names: at most 27 bytes");
 
 /* Frames to the radio, without the checksum */
@@ -102,16 +109,18 @@ static __code const uint8_t percent_steps[4] = {20, 10, 5, 2};
 #define PENDING_KEYBOARD 0x01
 #define PENDING_EXTRA 0x02
 
-#ifdef RADIO_STATS_ENABLE
-__xdata radio_stats_t radio_stats;
+#ifdef BK3632_STATS_ENABLE
+__xdata bk3632_stats_t bk3632_stats;
 #endif
-__xdata uint8_t radio_frame[RADIO_RX_MAX];
-__xdata uint8_t radio_frame_len;
-__xdata uint8_t  radio_host_leds;
-__xdata uint8_t  radio_link;
-__xdata uint16_t radio_battery = BATTERY_START;
-__xdata uint8_t  radio_percent = RADIO_NO_PERCENT;
-__xdata bool     radio_type8;
+__xdata uint8_t  bk3632_frame[BK3632_RX_MAX];
+__xdata uint8_t  bk3632_frame_len;
+__xdata uint8_t  bk3632_host_leds;
+__xdata uint8_t  wireless_link_state;
+__xdata uint16_t bk3632_battery        = BATTERY_START;
+__xdata uint8_t  wireless_link_percent = WIRELESS_NO_PERCENT;
+__xdata uint8_t  wireless_link_reading;
+__xdata uint8_t  wireless_link_readings;
+__xdata bool     wireless_link_activity;
 
 /* Status replies until the next computation of the percent; computations in a row with a result below the percent;
  * the next result replaces the percent */
@@ -119,7 +128,7 @@ static __xdata uint8_t percent_wait = 1;
 static __xdata uint8_t percent_count;
 static __xdata bool    percent_direct;
 static __xdata bool    usb_power;
-#ifdef RADIO_BATTERY_MOCK
+#ifdef BK3632_BATTERY_MOCK
 static __xdata bool mock;
 #    define MOCK_ON mock
 #else
@@ -135,15 +144,15 @@ static __xdata uint16_t         tx_time;
 static __xdata uint8_t  names_sent;
 static __xdata uint16_t name_time;
 
-/* The handler fills one half of rx_buf while radio_task() reads the other. */
-static __xdata uint8_t rx_buf[2 * RADIO_RX_MAX];
+/* Double-buffered: the ISR fills one half of rx_buf while wireless_link_task() reads the other. */
+static __xdata uint8_t rx_buf[2 * BK3632_RX_MAX];
 
-/* The indices that the handler uses are in direct RAM, since the handler delays the PWM0 handler and xdata access
- * takes longer. rx_base is 0 or RADIO_RX_MAX, the half of rx_buf that the handler fills. */
+/* ISR indices live in direct RAM because xdata access is slower and this ISR delays the PWM0 ISR. rx_base is 0 or
+ * BK3632_RX_MAX, selecting which half of rx_buf the ISR writes to. */
 static __data uint8_t   tx_len;
 static __data uint8_t   tx_pos;
 static __data uint8_t   rx_base;
-volatile __data uint8_t radio_rx_len;
+volatile __data uint8_t bk3632_rx_len;
 
 static __xdata uint8_t  mode;
 static __xdata uint8_t  channel;
@@ -162,8 +171,8 @@ static __xdata uint16_t report_time;
 /* Of the last radio mode, so that the reports queued before the change to OFF keep it */
 static __xdata uint8_t frame_interval = FRAME_INTERVAL_24G_MS;
 
-/* The current state of the keyboard and of the extra keys, as frames. keyboard_frame has its first two bytes from
- * radio_init() on, since radio_send_nkro() writes only the report bytes. */
+/* Current keyboard and extra-key state, stored as TX frames. wireless_link_init() sets the first two bytes of
+ * keyboard_frame once, since bk3632_send_nkro() only updates the report bytes. */
 static __xdata uint8_t  keyboard_frame[KEYBOARD_FRAME];
 static __xdata uint8_t  extra_frame[EXTRA_FRAME];
 static __xdata uint16_t consumer_usage;
@@ -182,11 +191,11 @@ static __xdata uint16_t guard_time;
  */
 #pragma save
 #pragma nooverlay
-MCS51_ISR(radio_isr, INT_NO_EUART0) {
+MCS51_ISR(bk3632_isr, INT_NO_EUART0) {
     if (RI) {
         RI = 0;
-        if (radio_rx_len < RADIO_RX_MAX) {
-            rx_buf[(uint8_t)(rx_base + radio_rx_len++)] = SBUF;
+        if (bk3632_rx_len < BK3632_RX_MAX) {
+            rx_buf[(uint8_t)(rx_base + bk3632_rx_len++)] = SBUF;
         }
     } else if (TI) {
         TI = 0;
@@ -200,8 +209,8 @@ MCS51_ISR(radio_isr, INT_NO_EUART0) {
     }
     /* With PCON.SSTAT set, SCON bits 7-5 are the flags FE, RXOV and TXCOL, which only software clears. */
     if (SCON & 0xE0) {
-#ifdef RADIO_STATS_ENABLE
-        radio_stats.uart_errors |= SCON & 0xE0;
+#ifdef BK3632_STATS_ENABLE
+        bk3632_stats.uart_errors |= SCON & 0xE0;
 #endif
         SCON &= 0x1F;
     }
@@ -222,9 +231,9 @@ static void tx_start(uint8_t len) {
     tx_pos          = 0;
     tx_busy         = 1;
     tx_time         = timer_read();
-#ifdef RADIO_STATS_ENABLE
-    radio_stats.sent++;
-    radio_stats.last_cmd = tx_buf[1];
+#ifdef BK3632_STATS_ENABLE
+    bk3632_stats.sent++;
+    bk3632_stats.last_cmd = tx_buf[1];
 #endif
     P0_2 = 0;
     P0CR |= REQUEST_BIT;
@@ -232,14 +241,14 @@ static void tx_start(uint8_t len) {
 }
 
 static void tx_check_timeout(void) {
-    if (tx_busy && timer_elapsed(tx_time) >= RADIO_TX_TIMEOUT_MS) {
+    if (tx_busy && timer_elapsed(tx_time) >= TX_TIMEOUT_MS) {
         IEN1 &= ~bES0;
         if (tx_busy) {
             P0CR &= ~REQUEST_BIT;
             P0_2    = 1;
             tx_busy = 0;
-#ifdef RADIO_STATS_ENABLE
-            radio_stats.timeouts++;
+#ifdef BK3632_STATS_ENABLE
+            bk3632_stats.timeouts++;
 #endif
         }
         IEN1 |= bES0;
@@ -291,9 +300,9 @@ static void clear_keyboard_frame(void) {
     }
 }
 
-/* The baud rate generator counts from SBRT = 0x7FFB to 0x7FFF, with SFINE = 12 more system clocks per bit
- * (datasheet 8.5.3). */
-void radio_init(void) {
+/* Initializes the EUART and sends the first BT name (wireless_link_task() sends the second). The baud rate generator
+ * counts from SBRT = 0x7FFB to 0x7FFF, plus SFINE = 12 extra system clocks per bit (datasheet 8.5.3). */
+void wireless_link_init(void) {
     IEN1 &= ~bES0;
     SCON  = 0x50;
     SBRTH = bSBRTEN | 0x7F;
@@ -315,8 +324,15 @@ static void percent_restart(void) {
     percent_wait   = 1;
 }
 
+static uint8_t percent_of(uint16_t v) {
+    if (v >= BATTERY_FULL) {
+        return 100;
+    }
+    return v <= BATTERY_EMPTY ? 0 : (v - BATTERY_EMPTY) * 10 / 22;
+}
+
 static void percent_update(void) {
-    uint8_t p = 100;
+    uint8_t p = percent_of(bk3632_battery);
     uint8_t d;
 
     if (MOCK_ON && percent_direct) {
@@ -326,33 +342,30 @@ static void percent_update(void) {
     if (usb_power || MOCK_ON) {
         return;
     }
-    if (radio_battery < BATTERY_FULL) {
-        p = radio_battery <= BATTERY_EMPTY ? 0 : (radio_battery - BATTERY_EMPTY) * 10 / 22;
-    }
-    if (percent_direct || radio_percent == RADIO_NO_PERCENT) {
-        percent_direct = false;
-        percent_count  = 0;
-        radio_percent  = p;
+    if (percent_direct || wireless_link_percent == WIRELESS_NO_PERCENT) {
+        percent_direct        = false;
+        percent_count         = 0;
+        wireless_link_percent = p;
         ctrl |= CTRL_BATTERY;
         return;
     }
-    if (p < radio_percent) {
-        d = radio_percent - p;
+    if (p < wireless_link_percent) {
+        d = wireless_link_percent - p;
         if (++percent_count < percent_steps[d < 30 ? d / 10 : 3]) {
             return;
         }
         percent_count = 0;
         if (d < PERCENT_JUMP) {
-            p = radio_percent - 1;
+            p = wireless_link_percent - 1;
         }
     } else {
         percent_count = 0;
-        if (p - radio_percent < PERCENT_JUMP) {
+        if (p - wireless_link_percent < PERCENT_JUMP) {
             return;
         }
     }
-    if (p != radio_percent) {
-        radio_percent = p;
+    if (p != wireless_link_percent) {
+        wireless_link_percent = p;
         ctrl |= CTRL_BATTERY;
     }
 }
@@ -380,29 +393,31 @@ static void parse(const __xdata uint8_t *f, uint8_t n) {
     uint8_t type = f[0];
 
     for (i = 0; i < n; i++) {
-        radio_frame[i] = f[i];
+        bk3632_frame[i] = f[i];
     }
-    radio_frame_len = n;
-#ifdef RADIO_STATS_ENABLE
-    radio_stats.received++;
+    bk3632_frame_len = n;
+#ifdef BK3632_STATS_ENABLE
+    bk3632_stats.received++;
 #endif
     if (type == 2 || type == 8) {
         if (n < 3 || !checksum_ok(f, n) || (type == 2 && f[1] == CMD_STATUS && n != 10) || (type == 8 && n != 22)) {
-#ifdef RADIO_STATS_ENABLE
-            radio_stats.bad++;
+#ifdef BK3632_STATS_ENABLE
+            bk3632_stats.bad++;
 #endif
             return;
         }
     }
-    if (mode == RADIO_OFF) {
+    if (mode == WIRELESS_OFF) {
         return;
     }
     if (type == 2 && f[1] == CMD_STATUS) {
-        radio_host_leds = f[3];
-        status_wait     = false;
+        bk3632_host_leds = f[3];
+        status_wait      = false;
         if (!MOCK_ON) {
-            radio_battery = f[6] | (uint16_t)f[7] << 8;
+            bk3632_battery = f[6] | (uint16_t)f[7] << 8;
         }
+        wireless_link_reading = percent_of(bk3632_battery);
+        wireless_link_readings++;
         if (!--percent_wait) {
             percent_wait = PERCENT_REPLIES;
             percent_update();
@@ -411,10 +426,10 @@ static void parse(const __xdata uint8_t *f, uint8_t n) {
             status_stale = false;
         } else if (!(ctrl & CTRL_LINK)) {
             if (f[5] != 0 && f[4] == channel) {
-                radio_link = f[5];
+                wireless_link_state = f[5];
             } else {
-                radio_link = 0;
-                link_pair  = 0;
+                wireless_link_state = WIRELESS_LINK_NONE;
+                link_pair           = 0;
                 ctrl |= CTRL_LINK;
             }
         }
@@ -423,7 +438,7 @@ static void parse(const __xdata uint8_t *f, uint8_t n) {
         percent_restart();
     } else if (type == 8) {
         ctrl |= CTRL_ACK8;
-        radio_type8 = true;
+        wireless_link_activity = true;
     }
 }
 
@@ -431,12 +446,12 @@ static void end_frame(void) {
     uint8_t base;
     uint8_t n;
 
-    if (radio_rx_len && P4_7) {
+    if (bk3632_rx_len && P4_7) {
         IEN1 &= ~bES0;
-        base         = rx_base;
-        n            = radio_rx_len;
-        rx_base      = base ^ RADIO_RX_MAX;
-        radio_rx_len = 0;
+        base          = rx_base;
+        n             = bk3632_rx_len;
+        rx_base       = base ^ BK3632_RX_MAX;
+        bk3632_rx_len = 0;
         IEN1 |= bES0;
         parse(rx_buf + base, n);
     }
@@ -491,12 +506,12 @@ static void keyboard_changed(bool empty) {
     }
 }
 
-static uint8_t radio_keyboard_leds(void) {
-    return radio_host_leds;
+static uint8_t bk3632_keyboard_leds(void) {
+    return bk3632_host_leds;
 }
 
 /* The first 5 keys go into the key codes and the sixth into the bitmap, as the stock firmware does with its sixth key. */
-static void radio_send_keyboard(report_keyboard_t *report) {
+static void bk3632_send_keyboard(report_keyboard_t *report) {
     uint8_t i;
     uint8_t any = report->mods;
 
@@ -539,7 +554,7 @@ static bool codes_add(uint8_t usage) {
 /* A held key keeps its place, as in the stock firmware: the key codes hold up to 5 keys in the order of their presses,
  * and the bitmap holds the keys pressed while all 5 were in use. A key that moved between the two would reach the host
  * as a release and a press. QMK's bitmap has the radio's layout: usage n is bit n & 7 of byte n >> 3. */
-static void radio_send_nkro(report_nkro_t *report) {
+static void bk3632_send_nkro(report_nkro_t *report) {
     __xdata uint8_t *bitmap = keyboard_frame + BITMAP;
     uint8_t          i, j, u, now, add;
     uint8_t          any = report->mods;
@@ -569,7 +584,7 @@ static void radio_send_nkro(report_nkro_t *report) {
 }
 
 /* The system bits are usages 0x81-0x83 (power down, sleep, wake up), as in the stock firmware's system report. */
-static void radio_send_extra(report_extra_t *report) {
+static void bk3632_send_extra(report_extra_t *report) {
     uint8_t i;
 
     if (report->report_id == REPORT_ID_SYSTEM) {
@@ -590,12 +605,12 @@ static void radio_send_extra(report_extra_t *report) {
     }
 }
 
-host_driver_t radio_driver = {
-    .keyboard_leds = radio_keyboard_leds,
-    .send_keyboard = radio_send_keyboard,
-    .send_nkro     = radio_send_nkro,
+host_driver_t wireless_link_driver = {
+    .keyboard_leds = bk3632_keyboard_leds,
+    .send_keyboard = bk3632_send_keyboard,
+    .send_nkro     = bk3632_send_nkro,
     .send_mouse    = NULL,
-    .send_extra    = radio_send_extra,
+    .send_extra    = bk3632_send_extra,
 #ifdef RAW_ENABLE
     .send_raw_hid = NULL,
 #endif
@@ -624,7 +639,7 @@ static void guard_task(void) {
  * the frames of the change to OFF once the reports before them are sent, the battery percent in a radio mode after the
  * link, the status request, and the reports, at least the frame interval of the mode apart. The timer counts whole milliseconds, so a report waits until more than
  * the interval has been counted. */
-void radio_task(void) {
+void wireless_link_task(void) {
     tx_check_timeout();
     end_frame();
     queue_pending();
@@ -674,12 +689,12 @@ void radio_task(void) {
         }
         return;
     }
-    if ((ctrl & (CTRL_BATTERY | CTRL_LINK)) == CTRL_BATTERY && mode != RADIO_OFF) {
+    if ((ctrl & (CTRL_BATTERY | CTRL_LINK)) == CTRL_BATTERY && mode != WIRELESS_OFF) {
         ctrl &= ~CTRL_BATTERY;
-        send_short(CMD_BATTERY, radio_percent, 0);
+        send_short(CMD_BATTERY, wireless_link_percent, 0);
         return;
     }
-    if (mode != RADIO_OFF && timer_elapsed(status_time) >= STATUS_INTERVAL_MS) {
+    if (mode != WIRELESS_OFF && timer_elapsed(status_time) >= STATUS_INTERVAL_MS) {
         send_status();
         return;
     }
@@ -699,7 +714,7 @@ void radio_task(void) {
     }
 }
 
-bool radio_request_status(void) {
+bool bk3632_request_status(void) {
     if (tx_busy || !P4_7 || names_sent < 3) {
         return false;
     }
@@ -707,31 +722,31 @@ bool radio_request_status(void) {
     return true;
 }
 
-void radio_connect(uint8_t ch, bool pair) {
-    uint8_t m = ch ? RADIO_BT : RADIO_24G;
+void wireless_link_connect(uint8_t ch, bool pair) {
+    uint8_t m = ch ? WIRELESS_BT : WIRELESS_24G;
 
     if (m != mode) {
         percent_restart();
     }
-    mode           = m;
-    frame_interval = ch ? FRAME_INTERVAL_BT_MS : FRAME_INTERVAL_24G_MS;
-    channel        = ch;
-    link_pair      = pair;
-    radio_link     = 0;
-    ctrl           = (ctrl & ~(CTRL_OFF | CTRL_SLEEP)) | CTRL_LINK;
+    mode                = m;
+    frame_interval      = ch ? FRAME_INTERVAL_BT_MS : FRAME_INTERVAL_24G_MS;
+    channel             = ch;
+    link_pair           = pair;
+    wireless_link_state = WIRELESS_LINK_NONE;
+    ctrl                = (ctrl & ~(CTRL_OFF | CTRL_SLEEP)) | CTRL_LINK;
 }
 
-void radio_disconnect(void) {
-    mode            = RADIO_OFF;
-    radio_link      = 0;
-    radio_host_leds = 0;
-    guard_step      = 0;
-    ctrl            = (ctrl & ~(CTRL_LINK | CTRL_ACK3 | CTRL_ACK8)) | CTRL_OFF | CTRL_SLEEP;
+void wireless_link_off(void) {
+    mode                = WIRELESS_OFF;
+    wireless_link_state = WIRELESS_LINK_NONE;
+    bk3632_host_leds    = 0;
+    guard_step          = 0;
+    ctrl                = (ctrl & ~(CTRL_LINK | CTRL_ACK3 | CTRL_ACK8)) | CTRL_OFF | CTRL_SLEEP;
 }
 
 /* Waits up to RESET_REPLY_MS for the link and up to RESET_REPLY_MS for the radio's reply, so that the frame has been
  * sent before a restart. */
-void radio_reset_bonds(void) {
+void wireless_link_reset_bonds(void) {
     uint16_t t = timer_read();
 
     while ((tx_busy || !P4_7) && timer_elapsed(t) < RESET_REPLY_MS) {
@@ -741,21 +756,21 @@ void radio_reset_bonds(void) {
     if (tx_busy || !P4_7) {
         return;
     }
-    radio_frame_len = 0;
+    bk3632_frame_len = 0;
     send_short(CMD_RESET, 0x02, 0);
     t = timer_read();
-    while (!(radio_frame_len >= 2 && radio_frame[0] == 2 && radio_frame[1] == CMD_RESET) && timer_elapsed(t) < RESET_REPLY_MS) {
+    while (!(bk3632_frame_len >= 2 && bk3632_frame[0] == 2 && bk3632_frame[1] == CMD_RESET) && timer_elapsed(t) < RESET_REPLY_MS) {
         tx_check_timeout();
         end_frame();
     }
 }
 
-/* Wait up to RADIO_TX_TIMEOUT_MS for the link to become free, send a short frame if it does, and then wait
- * SLEEP_FRAME_MS. The stock firmware skips these frames if the link is busy. */
+/* Waits up to TX_TIMEOUT_MS for the link to go idle, sends a short frame if it does, then always waits SLEEP_FRAME_MS.
+ * Matches stock firmware, which skips these frames when the link is busy. */
 static void send_sleep_frame(uint8_t cmd, uint8_t p1, uint8_t p2) {
     uint16_t t = timer_read();
 
-    while ((tx_busy || !P4_7) && timer_elapsed(t) < RADIO_TX_TIMEOUT_MS) {
+    while ((tx_busy || !P4_7) && timer_elapsed(t) < TX_TIMEOUT_MS) {
         tx_check_timeout();
         end_frame();
     }
@@ -769,14 +784,19 @@ static void send_sleep_frame(uint8_t cmd, uint8_t p1, uint8_t p2) {
     }
 }
 
-/* Any reports still queued after SLEEP_RELEASE_MS, along with any remaining release guard, are dropped (the stock
- * firmware clears its queue when releasing keys). The sleep frames are chosen from the link state at entry. */
-void radio_sleep(void) {
+/*
+ * Prepares the radio for idle sleep, matching the stock firmware (blocks for ~180 ms):
+ * - Sends already-queued reports (such as key releases) for SLEEP_RELEASE_MS.
+ * - Drops anything left in the queue along with any remaining release guard (stock firmware clears its queue when
+ *   releasing keys).
+ * - Sends sleep frames chosen from the link state at entry, then disables the EUART interrupt.
+ */
+void wireless_link_sleep(void) {
     uint16_t t      = timer_read();
-    uint8_t  linked = radio_link == 3;
+    uint8_t  linked = wireless_link_state == WIRELESS_LINK_CONNECTED;
 
     while (timer_elapsed(t) < SLEEP_RELEASE_MS) {
-        radio_task();
+        wireless_link_task();
     }
     queue_count = 0;
     pending     = 0;
@@ -788,12 +808,13 @@ void radio_sleep(void) {
     IEN1 &= ~bES0;
 }
 
-/* Any frame the radio was sending when the EUART interrupt was disabled is discarded. P0.2 stays low until the next
- * frame's TX interrupt releases it in radio_isr(). */
-void radio_wake(void) {
-    radio_rx_len = 0;
-    TI           = 0;
-    RI           = 0;
+/* Wakes the radio from idle sleep (matching stock firmware): re-enables the EUART interrupt, drives P0.2 low, and waits
+ * SLEEP_FRAME_MS. Any frame the radio was sending when the interrupt was disabled is discarded. P0.2 stays low until
+ * bk3632_isr() releases it on the next frame's TX interrupt. */
+void wireless_link_wake(void) {
+    bk3632_rx_len = 0;
+    TI            = 0;
+    RI            = 0;
     SCON &= 0x1F;
     IEN1 |= bES0;
     P0_2 = 0;
@@ -801,25 +822,25 @@ void radio_wake(void) {
     wait_ms(SLEEP_FRAME_MS);
 }
 
-/* At either change the percent is cleared, and after USB power ends the first result comes PERCENT_REPLIES replies
- * later, as in the stock firmware. */
-void radio_set_usb_power(bool on) {
+/* On USB power, the radio's battery reading does not reflect charge, so no percentage is reported. The percentage is
+ * cleared on any USB power transition; after USB power is removed, the first reading is reported after PERCENT_REPLIES
+ * replies (matching stock firmware). */
+void wireless_link_usb_power(bool on) {
     usb_power = on;
     if (!MOCK_ON) {
-        radio_percent = RADIO_NO_PERCENT;
+        wireless_link_percent = WIRELESS_NO_PERCENT;
         ctrl &= ~CTRL_BATTERY;
     }
     percent_wait = PERCENT_REPLIES;
 }
 
-#ifdef RADIO_BATTERY_MOCK
-/* The battery value of the percent is rounded up, so that each threshold of the low-battery checks (k686.c) falls
- * between two whole percents. */
-void radio_mock_percent(uint8_t percent) {
-    mock          = percent != RADIO_NO_PERCENT;
-    radio_percent = percent;
+#ifdef BK3632_BATTERY_MOCK
+/* Round up the battery value for a given percent so each low-battery threshold falls between two whole percents. */
+void bk3632_mock_percent(uint8_t percent) {
+    mock                  = percent != WIRELESS_NO_PERCENT;
+    wireless_link_percent = percent;
     if (mock) {
-        radio_battery = BATTERY_EMPTY + ((uint16_t)percent * 22 + 9) / 10;
+        bk3632_battery = BATTERY_EMPTY + ((uint16_t)percent * 22 + 9) / 10;
         ctrl |= CTRL_BATTERY;
     } else {
         percent_restart();

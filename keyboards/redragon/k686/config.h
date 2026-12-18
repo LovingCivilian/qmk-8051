@@ -45,6 +45,10 @@
 #define SH68F90_SUSPEND_SLEEP
 #define SH68F90_SUSPEND_POLL_MS 10
 
+/* BT names (bk3632.h) */
+#define BK3632_NAME_BT5 "K686 Eisa Pro BT5.0"
+#define BK3632_NAME_BT3 "K686 Eisa Pro BT3.0"
+
 /* The NKRO report has a 14-byte key bitmap (usages 0x00-0x6F) so that it fits a 16-byte packet of the shared
  * endpoint. The keymap has no keycode above 0x6F. */
 #define NKRO_REPORT_BITS 14
