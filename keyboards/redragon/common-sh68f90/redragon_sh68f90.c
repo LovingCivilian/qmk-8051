@@ -6,7 +6,7 @@
 #    include "eeprom_sh68f90_code_flash.h"
 #endif
 
-_Static_assert(EECONFIG_KB_DATA_SIZE == LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS, "EECONFIG_KB_DATA_SIZE: LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS bytes");
+_Static_assert(EECONFIG_KB_DATA_SIZE == LED_FX_SAVE_SIZE + REDRAGON_WIRELESS_SETTINGS + REDRAGON_KB_SETTINGS, "EECONFIG_KB_DATA_SIZE: LED_FX_SAVE_SIZE + REDRAGON_WIRELESS_SETTINGS + REDRAGON_KB_SETTINGS bytes");
 
 /* QK_CLEAR_EEPROM was pressed with Ctrl held */
 static bool clear_armed = false;
@@ -30,8 +30,11 @@ void redragon_save_settings(void) {
 
     led_fx_save(buf);
     eeconfig_update_kb_datablock(buf, 0, sizeof(buf));
+#ifdef REDRAGON_WIRELESS
+    eeconfig_update_kb_datablock(&wireless_bt_channel, LED_FX_SAVE_SIZE, 1);
+#endif
 #if REDRAGON_KB_SETTINGS > 0
-    eeconfig_update_kb_datablock(redragon_kb_settings, LED_FX_SAVE_SIZE, REDRAGON_KB_SETTINGS);
+    eeconfig_update_kb_datablock(redragon_kb_settings, LED_FX_SAVE_SIZE + REDRAGON_WIRELESS_SETTINGS, REDRAGON_KB_SETTINGS);
 #endif
 }
 
@@ -47,7 +50,11 @@ void redragon_init(void) {
     eeconfig_read_kb_datablock(buf, 0, sizeof(buf));
     led_fx_load(buf);
 #if REDRAGON_KB_SETTINGS > 0
-    eeconfig_read_kb_datablock(redragon_kb_settings, LED_FX_SAVE_SIZE, REDRAGON_KB_SETTINGS);
+    eeconfig_read_kb_datablock(redragon_kb_settings, LED_FX_SAVE_SIZE + REDRAGON_WIRELESS_SETTINGS, REDRAGON_KB_SETTINGS);
+#endif
+#ifdef REDRAGON_WIRELESS
+    eeconfig_read_kb_datablock(&wireless_bt_channel, LED_FX_SAVE_SIZE, 1);
+    wireless_init();
 #endif
 }
 
@@ -57,10 +64,20 @@ bool pre_process_record_kb(uint16_t keycode, keyrecord_t *record) {
     if (record->event.pressed && record->event.key.row < MATRIX_ROWS) {
         led_fx_key_pressed(record->event.key.row * LED_FX_ROWS + record->event.key.col);
     }
+#ifdef REDRAGON_WIRELESS
+    if (record->event.pressed) {
+        wireless_key_pressed();
+    }
+#endif
     return pre_process_record_user(keycode, record);
 }
 
 bool redragon_process_record(uint16_t keycode, keyrecord_t *record) {
+#ifdef REDRAGON_WIRELESS
+    if (!wireless_process_record(keycode, record)) {
+        return false;
+    }
+#endif
     if (keycode >= RD_KMODE && keycode <= RD_KSPDD) {
         if (record->event.pressed) {
             bool reverse = get_mods() & MOD_MASK_SHIFT;
@@ -86,6 +103,9 @@ bool redragon_process_record(uint16_t keycode, keyrecord_t *record) {
                 redragon_save_settings();
             }
         } else if (clear_armed) {
+#ifdef REDRAGON_WIRELESS
+            wireless_link_reset_bonds();
+#endif
 #ifdef EEPROM_SH68F90_CODE_FLASH
             eeprom_code_flash_clear();
 #endif
@@ -137,6 +157,9 @@ void redragon_task(void) {
     }
 #endif
     led_fx_task();
+#ifdef REDRAGON_WIRELESS
+    wireless_task();
+#endif
 }
 
 /* The LEDs are off in the bootloader; the PWM banks would otherwise keep running with the last column's duties. */

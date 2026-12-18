@@ -6,24 +6,33 @@
 #include "led_fx.h"
 
 /*
- * Shared code for Redragon SH68F90A keyboards: lighting keycodes and persistent lighting settings (see led_fx.h),
- * stored in QMK's EEPROM data block. Keyboard code calls these helpers from its *_kb hooks. redragon_sh68f90.c also
- * provides eeconfig_init_kb_datablock(), pre_process_record_kb(), and shutdown_kb().
+ * Shared code for Redragon SH68F90A keyboards: lighting keycodes and persistent lighting settings (see led_fx.h) stored
+ * in QMK's EEPROM data block. Keyboard code calls these helpers from its *_kb hooks; redragon_sh68f90.c also provides
+ * eeconfig_init_kb_datablock(), pre_process_record_kb(), and shutdown_kb().
  *
- * Define EECONFIG_KB_DATA_SIZE in config.h as LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS.
+ * Define EECONFIG_KB_DATA_SIZE in config.h as LED_FX_SAVE_SIZE + REDRAGON_KB_SETTINGS, plus 1 if REDRAGON_WIRELESS is
+ * defined.
  *
  * Optional config.h defines:
- *   REDRAGON_KB_SETTINGS      number of bytes in redragon_kb_settings[], stored after the lighting settings
- *   REDRAGON_ALT_TAB_KEY      enables the RD_ATAB keycode
- *   REDRAGON_VOICE_KEY        enables the RD_VCMD keycode
+ *   REDRAGON_KB_SETTINGS      size in bytes of redragon_kb_settings[], stored after the lighting settings
+ *   REDRAGON_ALT_TAB_KEY      enable the RD_ATAB keycode
+ *   REDRAGON_VOICE_KEY        enable the RD_VCMD keycode
+ *   REDRAGON_WIRELESS         enable the wireless module (wireless.h), its keycodes, and its 1-byte
+ *                             BT channel setting (stored after the lighting settings)
  */
 
-/* Keycodes starting at QK_KB_0: lighting controls in led_fx.h order (key LEDs first, then side lights on 2-zone
- * boards); holding Shift steps backward. RD_KVALD and RD_KSPDD decrease key LED brightness and speed (Shift increases
- * them). RD_KTOGC toggles the key LEDs, or acts as QK_CLEAR_EEPROM when Ctrl is held. RD_ATAB sends Alt+Tab: the first
- * press holds Alt until the layer active on that press turns off, or for 840 ms after the last release if pressed on
- * the base layer. RD_VCMD sends the Voice Command consumer usage (0xCF), which QMK does not define. Keyboard-specific
- * keycodes start at RD_KB_SAFE_RANGE. */
+/*
+ * Shared keycodes starting at QK_KB_0 (keyboard-specific keycodes start at RD_KB_SAFE_RANGE):
+ * - Lighting controls follow led_fx.h order (key LEDs first, then side lights on 2-zone boards); Shift steps backward.
+ * - RD_KVALD / RD_KSPDD: decrease key LED brightness and speed (Shift increases).
+ * - RD_KTOGC: toggle key LEDs, or act as QK_CLEAR_EEPROM with Ctrl held.
+ * - RD_ATAB: send Alt+Tab. The first press holds Alt until the layer active on that press turns off, or for 840 ms
+ *   after the last release if pressed on the base layer.
+ * - RD_VCMD: send the Voice Command consumer usage (0xCF), which QMK does not define.
+ * - RD_BT1-RD_BT3 (in BT mode): press < 3 s selects BT channel 1-3; 3 s hold pairs it. RD_24G does the same for the
+ *   receiver in 2.4G mode.
+ * - RD_BATT (in 2.4G or BT mode): show battery percent on the number row while held.
+ */
 enum redragon_keycodes {
     RD_KMODE = QK_KB_0,
     RD_KHUE,
@@ -48,11 +57,24 @@ enum redragon_keycodes {
 #ifdef REDRAGON_VOICE_KEY
     RD_VCMD,
 #endif
+#ifdef REDRAGON_WIRELESS
+    RD_BT1,
+    RD_BT2,
+    RD_BT3,
+    RD_24G,
+    RD_BATT,
+#endif
     RD_KB_SAFE_RANGE
 };
 
 #ifndef REDRAGON_KB_SETTINGS
 #    define REDRAGON_KB_SETTINGS 0
+#endif
+#ifdef REDRAGON_WIRELESS
+#    include "wireless.h"
+#    define REDRAGON_WIRELESS_SETTINGS 1
+#else
+#    define REDRAGON_WIRELESS_SETTINGS 0
 #endif
 #if REDRAGON_KB_SETTINGS > 0
 /* Defined by the keyboard, loaded by redragon_init(), and saved by redragon_save_settings(). */
