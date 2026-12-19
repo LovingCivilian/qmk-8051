@@ -276,26 +276,6 @@
       "shortName": "ATab"
     },
     {
-      "name": "Roller mode",
-      "title": "Roller: volume or key LED brightness",
-      "shortName": "RlMd"
-    },
-    {
-      "name": "Roller down",
-      "title": "Volume or key LED brightness down (roller mode)",
-      "shortName": "RlDn"
-    },
-    {
-      "name": "Roller up",
-      "title": "Volume or key LED brightness up (roller mode)",
-      "shortName": "RlUp"
-    },
-    {
-      "name": "Roller press",
-      "title": "Mute, or key LEDs on/off (roller mode); hold 2 s: LCD date and time setup",
-      "shortName": "RlPr"
-    },
-    {
       "name": "Voice Command",
       "title": "Consumer usage Voice Command (0xCF)",
       "shortName": "VCmd"
@@ -324,6 +304,26 @@
       "name": "Battery level",
       "title": "In 2.4G and BT modes: show the battery level on the number row while held",
       "shortName": "Batt"
+    },
+    {
+      "name": "Roller mode",
+      "title": "Roller: volume or key LED brightness",
+      "shortName": "RlMd"
+    },
+    {
+      "name": "Roller down",
+      "title": "Volume or key LED brightness down (roller mode)",
+      "shortName": "RlDn"
+    },
+    {
+      "name": "Roller up",
+      "title": "Volume or key LED brightness up (roller mode)",
+      "shortName": "RlUp"
+    },
+    {
+      "name": "Roller press",
+      "title": "Mute, or key LEDs on/off (roller mode); hold 2 s: LCD date and time setup",
+      "shortName": "RlPr"
     }
   ]
 }

@@ -20,6 +20,7 @@
  */
 
 #include <stddef.h>
+#include "redragon_sh68f90.h"
 #include "link.h"
 #include "mcs51_isr.h"
 #include "timer.h"
@@ -43,6 +44,7 @@
 /* Stock firmware sends A0 3 s after any USB power level change (including at startup), then every 10 s. Here, the
  * 10 s interval is measured from send rather than reply. On battery, a reading below LINK_BATTERY_CRITICAL shortens the
  * next A0 delay to 400 ms after the reply (stock only does this at 0%). */
+#define LINK_BATTERY_CRITICAL 10
 #define LINK_BATTERY_FIRST_MS 3000
 #define LINK_BATTERY_MS 10000
 #define LINK_BATTERY_CRITICAL_MS 400
@@ -68,6 +70,15 @@
 #define NAK_MAX 20
 /* Timeout for flushing queued A2 frames before idle sleep; anything still queued is dropped. */
 #define FLUSH_MS 500
+
+/* Mode bytes for B4 and B8 (matches stock): wired, 2.4G (channel 0), and BT channels 1-3. link_mode is 0 until the
+ * first mode change. */
+#define LINK_MODE_WIRED 0x01
+#define LINK_MODE(ch) (0x25 + 0x10 * (ch))
+/* Link states from B5 replies and unsolicited 5A AC frames (meanings inferred from stock firmware). */
+#define LINK_PAIRING 0x11
+#define LINK_CONNECTING 0x12
+#define LINK_CONNECTED 0x22
 
 #define FRAME_START 0x5A
 #define LCD_FRAME_START 0x50
@@ -147,13 +158,17 @@ static __code const uint8_t lcd_len[LCD_COUNT] = {2, 4, 1, 2, 1};
  * frame; skipped if already connected (stock 0xD179). */
 enum { STATE_IDLE, STATE_WAKE, STATE_SEND, STATE_REPLY, STATE_HOLD };
 
-__xdata uint8_t link_mode;
-__xdata uint8_t link_state;
-__xdata uint8_t link_host_leds;
-__xdata uint8_t link_usb_power;
-__xdata uint8_t link_battery;
-__xdata uint8_t link_battery_count;
-__xdata uint8_t link_charge;
+__xdata uint8_t wireless_link_state;
+__xdata uint8_t wireless_link_percent = BATTERY_DEFAULT;
+__xdata uint8_t wireless_link_reading;
+__xdata uint8_t wireless_link_readings;
+/* Never set: the other chip does not send any frame that resets the idle timer. */
+__xdata bool    wireless_link_activity;
+__xdata uint8_t link_usb_power = LINK_USB_POWER_UNKNOWN;
+__xdata uint8_t link_charge    = LINK_CHARGE_UNKNOWN;
+
+static __xdata uint8_t link_mode;
+static __xdata uint8_t host_leds;
 
 static __xdata uint8_t          tx_buf[TX_MAX];
 static __xdata uint8_t          rx_buf[LINK_RX_MAX];
@@ -186,7 +201,7 @@ static __xdata uint8_t          b9_pending;
 static __xdata uint8_t          bb_pending;
 /* 1 after a mode change until B4 is sent (draining pending A2 frames first) */
 static __xdata uint8_t  release_pending;
-static __xdata uint8_t  prev_mode; /* link_mode before the last link_connect() or link_pair() */
+static __xdata uint8_t  prev_mode; /* link_mode before the last mode or channel change */
 static __xdata uint16_t b5_time;
 static __xdata uint8_t  b9_timer; /* 1 when B9 is scheduled for b9_time + LINK_B9_DELAY_MS */
 static __xdata uint16_t b9_time;
@@ -196,7 +211,7 @@ static __xdata uint8_t  queue_size[QUEUE_LEN];
 static __xdata uint8_t  queue_head;
 static __xdata uint8_t  queue_count;
 static __xdata uint8_t  report_pending; /* Bitmask of KIND_ report types waiting for a free queue slot */
-static __xdata uint8_t  queue_waiting;  /* 1 while report_wait() is running link_task() */
+static __xdata uint8_t  queue_waiting;  /* 1 while report_wait() is running wireless_link_task() */
 static __xdata uint8_t  kb_report[LINK_REPORT_MAX];
 #ifdef NKRO_ENABLE
 /* F13-F20 state (usages 0x68-0x6F, bit n = F13 + n) and the modifiers in the last 6-key report queued by
@@ -248,7 +263,7 @@ MCS51_ISR(link_isr, INT_NO_EUART0) {
 #pragma restore
 
 /* Transmits tx_buf[0] through tx_buf[len - 2] followed by the checksum, and starts a new reply. For a 5A frame,
- * link_task() must drive P4.1 low beforehand; the ISR releases it after the last byte. */
+ * wireless_link_task() must drive P4.1 low beforehand; the ISR releases it after the last byte. */
 static void tx_start(uint8_t len) {
     uint8_t i;
     uint8_t sum = 0;
@@ -348,7 +363,7 @@ bool link_lcd_screen(uint8_t value, uint8_t reserve) {
 /* Queues the battery frame even when the data has not changed, matching the stock firmware after each A0 reply and USB
  * power change. The data byte holds the battery percentage, with BATTERY_USB set when on USB power and below 100%. */
 static void battery_update(void) {
-    lcd_value[LCD_BATTERY] = link_usb_power == 1 && link_battery < BATTERY_FULL ? link_battery | BATTERY_USB : link_battery;
+    lcd_value[LCD_BATTERY] = link_usb_power == 1 && wireless_link_percent < BATTERY_FULL ? wireless_link_percent | BATTERY_USB : wireless_link_percent;
     lcd_pending |= lcd_bit[LCD_BATTERY];
 }
 
@@ -424,11 +439,11 @@ static void queue_next(void) {
     }
 }
 
-/* Runs the link for up to QUEUE_WAIT_MS until the A2 queue has a free slot, so bursts faster than the other chip can
- * acknowledge them (such as VIA macros) all reach the host. Returns immediately if kind is already pending, so a link
- * that stops acknowledging only delays the keyboard once. Re-entrant calls also return immediately, since link_task()
- * can switch modes and release all keys. Reads RSTSTAT to restart the watchdog (datasheet 8.8), since the main loop does
- * not run during long macros. */
+/* Runs the link for up to QUEUE_WAIT_MS until the A2 queue has a free slot, so bursts that outpace the other chip's
+ * acknowledgments (such as VIA macros) all reach the host. Returns immediately if kind is already pending, so a link
+ * that stops acknowledging only delays the keyboard once. Re-entrant calls also return immediately, since
+ * wireless_link_task() can switch modes and release all keys. Reads RSTSTAT to restart the watchdog (datasheet 8.8),
+ * since the main loop does not run during long macros. */
 static void report_wait(uint8_t kind) {
     uint16_t t = timer_read();
 
@@ -438,13 +453,13 @@ static void report_wait(uint8_t kind) {
     queue_waiting = 1;
     while (queue_count >= QUEUE_LEN && timer_elapsed(t) < QUEUE_WAIT_MS) {
         (void)RSTSTAT;
-        link_task();
+        wireless_link_task();
     }
     queue_waiting = 0;
 }
 
 static uint8_t link_keyboard_leds(void) {
-    return link_host_leds;
+    return host_leds;
 }
 
 /* Pack QMK's 6-key report into A2 report ID 0 (modifiers, reserved byte, 6 keycodes). */
@@ -496,7 +511,7 @@ static void link_send_extra(report_extra_t *report) {
     }
 }
 
-host_driver_t link_driver = {
+host_driver_t wireless_link_driver = {
     .keyboard_leds = link_keyboard_leds,
     .send_keyboard = link_send_keyboard,
 #ifdef NKRO_ENABLE
@@ -513,9 +528,8 @@ host_driver_t link_driver = {
 
 /* Drive P4.1 low and start a 5A frame. In wired or 2.4G mode, A2 and B9 send immediately unless the previous mode was
  * BT; everything else waits LINK_WAKE_MS. The stock firmware skips the wait for A2 only when both the current and
- * previous mode bytes are below 0x31 (0xB718), and never waits for B9 (0x8564). If the mode changes from BT directly to
- * 2.4G (skipping wired), each A2 and B9 frame waits LINK_WAKE_MS before sending; this continues until the next
- * link_connect() or link_pair(). */
+ * previous mode bytes are below 0x31 (0xB718), and never waits for B9 (0x8564). If the mode switches directly from BT
+ * to 2.4G (skipping wired), each A2 and B9 frame waits LINK_WAKE_MS until the next mode or channel change. */
 static void request_start(uint8_t cmd) {
     request       = cmd;
     reply_len     = cmd == CMD_F1 || cmd == CMD_A0 ? LINK_REPLY_LEN : cmd == CMD_A2 ? A2_REPLY : LINK_REPLY_SHORT;
@@ -523,7 +537,7 @@ static void request_start(uint8_t cmd) {
     state_time    = timer_read();
     P4_1          = 0;
     P4CR |= REQUEST_BIT;
-    if ((cmd == CMD_A2 || cmd == CMD_B9) && link_mode < LINK_MODE_BT1 && prev_mode < LINK_MODE_BT1) {
+    if ((cmd == CMD_A2 || cmd == CMD_B9) && link_mode < LINK_MODE(1) && prev_mode < LINK_MODE(1)) {
         send_request();
         state = STATE_SEND;
     } else {
@@ -533,7 +547,7 @@ static void request_start(uint8_t cmd) {
 
 /* The baud rate generator counts from SBRT = 0x7FFB to 0x7FFF, plus SFINE = 12 extra system clocks per bit (datasheet
  * 8.5.3). */
-void link_init(void) {
+void wireless_link_init(void) {
     uint8_t i;
 
     IEN1 &= ~bES0;
@@ -550,43 +564,46 @@ void link_init(void) {
     for (i = 0; i < LCD_COUNT; i++) {
         lcd_value[i] = LCD_UNSET;
     }
-    poll_time      = timer_read();
-    lcd_time       = poll_time;
-    usb_time       = poll_time;
-    battery_time   = poll_time - (LINK_BATTERY_MS - LINK_BATTERY_FIRST_MS);
-    link_usb_power = LINK_USB_POWER_UNKNOWN;
-    link_battery   = BATTERY_DEFAULT;
-    link_charge    = LINK_CHARGE_UNKNOWN;
-    bb_pending     = 1;
+    poll_time    = timer_read();
+    lcd_time     = poll_time;
+    usb_time     = poll_time;
+    battery_time = poll_time - (LINK_BATTERY_MS - LINK_BATTERY_FIRST_MS);
+    bb_pending   = 1;
 }
 
-void link_connect(uint8_t mode) {
-    prev_mode       = link_mode;
-    link_mode       = mode;
-    b4_pending      = 1;
-    b8_pending      = 0;
-    release_pending = 1;
-    if (mode != LINK_MODE_WIRED) {
-        link_state = LINK_CONNECTING;
-    }
+/* A channel change sends B4 after the A2 queue drains; pairing sends B8 immediately. */
+void wireless_link_connect(uint8_t channel, bool pair) {
+    prev_mode           = link_mode;
+    link_mode           = LINK_MODE(channel);
+    b4_pending          = !pair;
+    b8_pending          = pair;
+    release_pending     = !pair;
+    wireless_link_state = pair ? WIRELESS_LINK_PAIRING : WIRELESS_LINK_CONNECTING;
 }
 
-void link_pair(uint8_t mode) {
-    prev_mode       = link_mode;
-    link_mode       = mode;
-    b4_pending      = 0;
-    b8_pending      = 1;
-    release_pending = 0;
-    link_state      = LINK_PAIRING;
+void wireless_link_off(void) {
+    prev_mode           = link_mode;
+    link_mode           = LINK_MODE_WIRED;
+    b4_pending          = 1;
+    b8_pending          = 0;
+    release_pending     = 1;
+    wireless_link_state = WIRELESS_LINK_NONE;
+}
+
+/* The stock firmware has no frame that deletes the other chip's bonds. */
+void wireless_link_reset_bonds(void) {}
+
+static uint8_t state_of(uint8_t value) {
+    return value == LINK_CONNECTED ? WIRELESS_LINK_CONNECTED : value == LINK_CONNECTING ? WIRELESS_LINK_CONNECTING : value == LINK_PAIRING ? WIRELESS_LINK_PAIRING : WIRELESS_LINK_NONE;
 }
 
 /* Process a complete unsolicited frame from high_buf (received while P0.5 is high). */
 static void unsolicited_frame(void) {
     if (high_buf[0] == FRAME_START) {
         if (high_buf[1] == UNSOLICITED_STATE) {
-            link_state = high_buf[2];
+            wireless_link_state = state_of(high_buf[2]);
         } else if (high_buf[1] == UNSOLICITED_LEDS) {
-            link_host_leds = high_buf[2];
+            host_leds = high_buf[2];
         } else {
             b9_pending = 1;
         }
@@ -603,24 +620,29 @@ static void a2_reply(uint8_t n) {
         return;
     }
     if (++nak_count > NAK_MAX) {
-        nak_count  = 0;
-        link_state = LINK_CONNECTING;
-        b4_pending = 1;
+        nak_count           = 0;
+        wireless_link_state = WIRELESS_LINK_CONNECTING;
+        b4_pending          = 1;
     }
 }
 
 /* Handle replies to radio and Bluetooth name commands (B4, B5, B8, B9, BB). A reply is valid when byte 1 matches the
  * command and byte 3 is AA. */
 static void radio_reply(uint8_t ok) {
+    uint8_t s;
+
     switch (request) {
         case CMD_B4:
             if (ok) {
                 b4_pending = 0;
-                link_state = LINK_CONNECTING;
                 if (link_mode == LINK_MODE_WIRED) {
+                    wireless_link_state = WIRELESS_LINK_NONE;
                     queue_clear();
                 } else {
-                    link_radio_connecting();
+                    wireless_link_state = WIRELESS_LINK_CONNECTING;
+                    if (!wireless_usb_at_radio_user()) {
+                        wireless_stop_usb();
+                    }
                     b5_pending = 1;
                 }
             }
@@ -636,16 +658,17 @@ static void radio_reply(uint8_t ok) {
         case CMD_B5:
             if (ok) {
                 b5_pending = 0;
-                if (rx_buf[2] == LINK_CONNECTED) {
-                    link_state = LINK_CONNECTED;
-                    b9_timer   = 1;
-                    b9_time    = timer_read();
-                } else if (rx_buf[2] == LINK_PAIRING || rx_buf[2] == LINK_CONNECTING) {
-                    link_state = rx_buf[2];
+                s          = state_of(rx_buf[2]);
+                if (s != WIRELESS_LINK_NONE) {
+                    wireless_link_state = s;
+                    if (s == WIRELESS_LINK_CONNECTED) {
+                        b9_timer = 1;
+                        b9_time  = timer_read();
+                    }
                 } else if (rx_buf[2] == 0) {
-                    if (link_state == LINK_CONNECTING) {
+                    if (wireless_link_state == WIRELESS_LINK_CONNECTING) {
                         b4_pending = 1;
-                    } else if (link_state == LINK_PAIRING) {
+                    } else if (wireless_link_state == WIRELESS_LINK_PAIRING) {
                         b8_pending = 1;
                     }
                 }
@@ -653,8 +676,8 @@ static void radio_reply(uint8_t ok) {
             break;
         case CMD_B9:
             if (ok) {
-                link_host_leds = rx_buf[2];
-            } else if (link_state == LINK_CONNECTED) {
+                host_leds = rx_buf[2];
+            } else if (wireless_link_state == WIRELESS_LINK_CONNECTED) {
                 b9_timer = 1;
                 b9_time  = timer_read() - (LINK_B9_DELAY_MS - LINK_B9_RETRY_MS);
             }
@@ -666,12 +689,12 @@ static void radio_reply(uint8_t ok) {
             }
             break;
     }
-    if (ok && (request == CMD_B4 || request == CMD_B8) && link_state != LINK_CONNECTED) {
+    if (ok && (request == CMD_B4 || request == CMD_B8) && wireless_link_state != WIRELESS_LINK_CONNECTED) {
         state = STATE_HOLD;
     }
 }
 
-void link_task(void) {
+void wireless_link_task(void) {
     uint8_t  n;
     uint8_t  ok;
     uint16_t t;
@@ -684,13 +707,14 @@ void link_task(void) {
         } else if (++usb_samples >= USB_POWER_SAMPLES) {
             usb_samples    = 0;
             link_usb_power = n;
-            usb_notify     = 1;
-            battery_time   = timer_read() - (LINK_BATTERY_MS - LINK_BATTERY_FIRST_MS);
+            wireless_set_usb_power(n);
+            usb_notify   = 1;
+            battery_time = timer_read() - (LINK_BATTERY_MS - LINK_BATTERY_FIRST_MS);
             battery_update();
         }
     }
 
-    if (link_mode > LINK_MODE_WIRED && link_state != LINK_CONNECTED && timer_elapsed(b5_time) >= LINK_B5_POLL_MS) {
+    if (link_mode > LINK_MODE_WIRED && wireless_link_state != WIRELESS_LINK_CONNECTED && timer_elapsed(b5_time) >= LINK_B5_POLL_MS) {
         b5_time    = timer_read();
         b5_pending = 1;
     }
@@ -699,7 +723,7 @@ void link_task(void) {
         b9_pending = 1;
     }
     /* Reset the unsolicited-frame buffer index whenever P0.5 is low (stock 0xA7BC). */
-    n = link_mode > LINK_MODE_WIRED && link_state == LINK_CONNECTED;
+    n = link_mode > LINK_MODE_WIRED && wireless_link_state == WIRELESS_LINK_CONNECTED;
     if (n != high_enable || !P0_5) {
         high_enable = n;
         high_len    = 0;
@@ -713,7 +737,7 @@ void link_task(void) {
             /* A2 frames have top priority and bypass the post-LCD delay (stock 0x6360). Send them only while connected,
              * or while draining key releases after a mode change before B4 goes out; otherwise clear the queue. */
             if (queue_count) {
-                if (link_state == LINK_CONNECTED || release_pending) {
+                if (wireless_link_state == WIRELESS_LINK_CONNECTED || release_pending) {
                     request_start(CMD_A2);
                     break;
                 }
@@ -813,10 +837,11 @@ void link_task(void) {
                 if (n >= LINK_REPLY_LEN && ok) {
                     /* Reply byte 2 is the battery percentage (stock firmware 0x3336). A value above 100 would
                      * select a full-screen image on the other chip. */
-                    link_battery = rx_buf[2] > BATTERY_FULL ? BATTERY_FULL : rx_buf[2];
-                    link_battery_count++;
+                    wireless_link_percent = rx_buf[2] > BATTERY_FULL ? BATTERY_FULL : rx_buf[2];
+                    wireless_link_reading = wireless_link_percent;
+                    wireless_link_readings++;
                     battery_update();
-                    if (link_battery < LINK_BATTERY_CRITICAL && link_usb_power == 0) {
+                    if (wireless_link_reading < LINK_BATTERY_CRITICAL && link_usb_power == 0) {
                         battery_time = timer_read() - (LINK_BATTERY_MS - LINK_BATTERY_CRITICAL_MS);
                     }
                 }
@@ -835,13 +860,13 @@ void link_suspend_begin(void) {
     /* Drain queued A2 frames (key releases before idle sleep) first, for up to FLUSH_MS. */
     while (queue_count && timer_elapsed(start) < FLUSH_MS) {
         (void)RSTSTAT;
-        link_task();
+        wireless_link_task();
     }
     queue_clear();
     paused = 1;
     while (state != STATE_IDLE) {
         (void)RSTSTAT;
-        link_task();
+        wireless_link_task();
     }
 }
 
@@ -850,7 +875,7 @@ void link_suspend(void) {
     b6_pending = 1;
     while (b6_pending || state != STATE_IDLE) {
         (void)RSTSTAT;
-        link_task();
+        wireless_link_task();
     }
 }
 

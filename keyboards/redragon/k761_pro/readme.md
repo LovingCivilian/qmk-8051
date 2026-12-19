@@ -24,7 +24,7 @@ With the mode switch at **OFF**, enter the Sinowealth ISP bootloader (`0603:1020
 ## Keymaps and Lighting
 
 - **Keymaps:** `default` and `via` ([redragon_k761_pro_via.json](keymaps/via/redragon_k761_pro_via.json), ~950 bytes available for macros). Both keymaps have four layers: layers 0 and 1 are the WIN base and Fn layers, and layers 2 and 3 are the MAC base and Fn layers. VIA shows the knob as encoder 0.
-- **Free flash space:** 17.8 KB (`default`, store at `0xEA00–0xEDFF`), 5.7 KB (`via`, store at `0xDE00–0xEDFF`).
+- **Free flash space:** 17.3 KB (`default`, store at `0xEA00–0xEDFF`), 5.2 KB (`via`, store at `0xDE00–0xEDFF`).
 - **Base layer:** Full-size ANSI layout (`LAYOUT_fullsize_ansi`) and the knob at the top right.
 - **Mode switch:** **OFF** selects wired USB mode, **2.4G** connects to the USB receiver, and **BT** connects to the host on the selected Bluetooth channel (BT1–BT3, advertising as "K761 LCD Pro BT5.0"). In **2.4G** and **BT** modes, the USB port is used only for charging.
 - **MAC/WIN switch:** At **WIN**, F1–F12 send F1–F12, and Fn+F1–F12 send the functions on the keycaps. At **MAC**, F1–F12 send the Mac functions, Fn+F1–F12 send F1–F12, and Left Win, Left Alt, Right Alt, and Right Ctrl send Option, Command, Right Command, and Right Option. At MAC the keyboard also turns Win Lock off.
@@ -53,8 +53,8 @@ See [Using the Keyboard](../../../readme.md#using-the-keyboard) for VIA setup, b
 Low-battery warnings and idle sleep apply only in **2.4G** and **BT** modes on battery power. On USB power, the keyboard stays awake.
 
 - **Battery level:** Hold **Fn+App** to show the battery level on the number row, temporarily overriding the key lighting. **Backtick (\`)** represents 0%, **1** is 10%, **2** is 20%, ..., and **0** is 100%, transitioning from red to green. Each key is fully lit when the battery is at or above that key's percentage, and the key after the last fully lit one scales in brightness to show progress toward the next 10%. For example, at 87%, **Backtick (\`)** through **8** are fully lit, **9** is at 70% brightness, and **0** is off.
-- **Low battery:** Below 30%, key lighting turns off and each key press blinks the M indicator red. If the level stays below 10% for 2 seconds, all LEDs and the LCD turn off and the keyboard sleeps; pressing a key wakes it for 1.6 seconds before it sleeps again. Normal operation resumes when the battery is above 40% or when USB power is connected.
-- **Idle sleep:** After 3 minutes without a key press or knob turn, the LEDs and LCD turn off and the keyboard sleeps. Pressing any key (including the knob) or connecting USB power wakes it; turning the knob does not. Define `K761_IDLE_SLEEP_MS` in a keymap's `config.h` to change the timeout.
+- **Low battery:** Below 30%, key lighting turns off and each key press blinks the M indicator red. If it stays below 10% for 2 seconds, all LEDs and the LCD turn off and the keyboard goes to sleep; pressing a key wakes it for 1.6 seconds before it goes back to sleep. Normal operation resumes once the battery reaches 40% or when USB power is connected.
+- **Idle sleep:** After 3 minutes without a key press or knob turn, the LEDs and LCD turn off and the keyboard goes to sleep. Pressing any key (including the knob) or connecting USB power wakes it; turning the knob does not. Define `WIRELESS_IDLE_SLEEP_MS` in your keymap's `config.h` to change the timeout.
 
 ## LCD
 

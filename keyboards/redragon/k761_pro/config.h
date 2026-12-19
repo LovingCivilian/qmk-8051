@@ -23,22 +23,33 @@
 #define LED_FX_COLUMNS MATRIX_ROWS
 #define LED_FX_ROWS 6
 #define LED_FX_SKIP_ENABLE
-/* EEPROM layout: LED_FX_SAVE_SIZE bytes of lighting settings (led_fx.h), followed by REDRAGON_KB_SETTINGS bytes for
- * roller mode, time format, and BT channel (k761_pro.c). */
-#define REDRAGON_KB_SETTINGS 3
+/* EEPROM layout: LED_FX_SAVE_SIZE bytes of lighting settings (led_fx.h), the BT channel (wireless.h), and
+ * REDRAGON_KB_SETTINGS bytes for roller mode and time format (k761_pro.c). */
+#define REDRAGON_KB_SETTINGS 2
 #define EECONFIG_KB_DATA_SIZE 9
-/* Enables led_fx_color() in k761_pro.c to override key colors for the battery level display (K761_BATT) and turn off
- * key lighting at low battery. */
+
+/* Wireless module (wireless.h): the other chip reads the mode switch, and link.c reports its state along with USB power
+ * and battery level. In led_fx_color(), the module overrides key colors to show the battery level and turns off key
+ * lighting on low battery. */
+#define REDRAGON_WIRELESS
+#define WIRELESS_INPUTS_FROM_LINK
+/* The M LED blinks with a half-period of 160 ms while pairing and 500 ms while connecting. */
+#define WIRELESS_PAIRING_POLLS 16
+#define WIRELESS_CONNECTING_POLLS 50
+/* link.c reads the battery every 10 s, or every 400 ms below 10%, so 5 critical readings take about 2 s. */
+#define WIRELESS_CRITICAL_READINGS 5
+#define WIRELESS_RECOVERED_READINGS 1
 #define LED_FX_COLOR_HOOK
-/* LEDs are lit when USB is configured and not suspended, or in 2.4G/BT mode (link_mode > 0x01, where 0x01 is
- * LINK_MODE_WIRED in link.h) unless the battery is critical (k761_pro.c). The USB device is stopped in 2.4G/BT mode,
- * and at startup until the switch position is known. Keeping LEDs off during startup prevents them from briefly
- * flashing before the host configures USB. */
+/* Keep LEDs lit while USB is configured and not suspended, or in 2.4G/BT mode (where USB is stopped) unless the battery
+ * is critical (wireless_lit). */
 #ifndef __ASSEMBLER__
-extern __xdata unsigned char link_mode;
-extern __xdata unsigned char k761_battery_critical;
+extern __xdata unsigned char wireless_lit;
 #endif
-#define LED_PWM_LIT ((usb_configured && !usb_suspended) || (link_mode > 0x01 && !k761_battery_critical))
+#define LED_PWM_LIT ((usb_configured && !usb_suspended) || wireless_lit)
+
+/* Enable RD_ATAB (Fn+F3) and RD_VCMD (MAC base layer F4); see redragon_sh68f90.h. */
+#define REDRAGON_ALT_TAB_KEY
+#define REDRAGON_VOICE_KEY
 
 /* Roller (configured in keyboard.json): one step per detent, covering a full quadrature cycle on P0.6 and P0.7. QMK
  * treats P0.6 (pin_a) leading as clockwise, which matches the stock firmware's Volume Up direction. Waits 10 ms between
