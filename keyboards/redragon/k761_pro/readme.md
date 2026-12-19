@@ -3,14 +3,14 @@
 Full-size 104-key ANSI mechanical keyboard with a knob, a WIN/MAC switch, a color LCD, and a battery for its 2.4 GHz and Bluetooth modes, using a Sinowealth SH68F90A microcontroller. A second chip, a Sinowealth SH87F8818, handles the LCD and radio, and QMK communicates with it over a serial link.
 
 - **Keyboard Maintainer:** [mdmower](https://github.com/mdmower)
-- **Hardware Supported:** Redragon K761WG-RGB-PRO with Sinowealth SH68F90A MCU (stock `258a:019d`, QMK `5244:0761`)
+- **Hardware Supported:** Redragon K761WG-RGB-PRO with Sinowealth SH68F90A MCU (stock `258a:019d`, QMK `5244:1761`)
 - **Status:** Tested on Linux (wired, 2.4G, and Bluetooth)
 
 Before flashing for the first time, follow the [Prerequisites](../../../readme.md#prerequisites) and [Getting Started](../../../readme.md#getting-started) sections in the top-level README to install the Sinowealth ISP udev rule (on Linux) and back up your stock firmware. Set the mode switch to **OFF** whenever backing up or flashing, as both stock firmware and QMK disable USB in 2.4G and Bluetooth modes. Then, build and flash QMK:
 
 ```sh
 # Build and flash the default keymap (or pass -km via for the VIA keymap); reboots into the ISP bootloader automatically
-qmk flash -kb redragon/k761 -km default
+qmk flash -kb redragon/k761_pro -km default
 ```
 
 ## Bootloader
@@ -23,7 +23,7 @@ With the mode switch at **OFF**, enter the Sinowealth ISP bootloader (`0603:1020
 
 ## Keymaps and Lighting
 
-- **Keymaps:** `default` and `via` ([redragon_k761_via.json](keymaps/via/redragon_k761_via.json), ~950 bytes available for macros). Both keymaps have four layers: layers 0 and 1 are the WIN base and Fn layers, and layers 2 and 3 are the MAC base and Fn layers. VIA shows the knob as encoder 0.
+- **Keymaps:** `default` and `via` ([redragon_k761_pro_via.json](keymaps/via/redragon_k761_pro_via.json), ~950 bytes available for macros). Both keymaps have four layers: layers 0 and 1 are the WIN base and Fn layers, and layers 2 and 3 are the MAC base and Fn layers. VIA shows the knob as encoder 0.
 - **Free flash space:** 17.8 KB (`default`, store at `0xEA00–0xEDFF`), 5.7 KB (`via`, store at `0xDE00–0xEDFF`).
 - **Base layer:** Full-size ANSI layout (`LAYOUT_fullsize_ansi`) and the knob at the top right.
 - **Mode switch:** **OFF** selects wired USB mode, **2.4G** connects to the USB receiver, and **BT** connects to the host on the selected Bluetooth channel (BT1–BT3, advertising as "K761 LCD Pro BT5.0"). In **2.4G** and **BT** modes, the USB port is used only for charging.
@@ -72,7 +72,7 @@ If you do not turn/press the knob for 30 seconds, the LCD returns to the home sc
 
 In addition to the general [8051 platform limitations](../../../readme.md#known-limitations):
 
-- **Tap and one-shot keys:** Disabled in all K761 keymaps (`NO_ACTION_TAPPING` and `NO_ACTION_ONESHOT` in `config.h`) to save flash space.
+- **Tap and one-shot keys:** Disabled in all K761 Pro keymaps (`NO_ACTION_TAPPING` and `NO_ACTION_ONESHOT` in `config.h`) to save flash space.
 - **Vendor software features:** Screen image uploads, time sync from the app, and key remapping in the vendor software do not work with QMK. To use them, restore the stock firmware, then flash QMK again afterward.
 - **LCD menu:** The second chip's built-in menu (for the home screen, lighting, and language) is not available; QMK only opens the time format and time set screens.
 - **Wake from suspend:** Pressing any key, including the knob, wakes the computer, but turning the knob does not.

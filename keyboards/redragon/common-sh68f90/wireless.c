@@ -3,8 +3,8 @@
 /*
  * Shared wireless logic for boards with a 3-position switch (2.4G, OFF, BT), a battery, and a link driver (wireless.h).
  * Handles mode switching, channel keys, battery percentage display on the number row, low-battery tracking, indicator
- * state, and idle sleep. Called from redragon_sh68f90.c. Behavior and constants follow the K686 port, which matches the
- * stock firmware.
+ * state, and idle sleep. Called from redragon_sh68f90.c. Behavior and constants follow the K686 Pro port, which matches
+ * the stock firmware.
  */
 
 #include "redragon_sh68f90.h"

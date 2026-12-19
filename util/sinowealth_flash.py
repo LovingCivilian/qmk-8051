@@ -28,9 +28,9 @@ Safety:
     0x10FE-0x1107 and at the same offset of the other 8 KB blocks, Sinowealth), nothing at or above 0xF000 (the
     firmware region of a full 64 KB backup is used), and the jump into the ISP bootloader (clr EA, mov B,#0xA5,
     mov A,#0x5A, ljmp 0xFF00) somewhere in the image, so that a flashed image that starts can enter ISP mode again.
-    A full 64 KB backup with a known ISP bootloader at 0xF000 is a board's own firmware, and its reserved ranges are
-    not checked: a vendor firmware can keep data there (the K686 stock firmware has key-table entries at
-    0xD0F0-0xD107), and only code there fails.
+    A full 64 KB backup with a known ISP bootloader at 0xF000 is a board's own firmware, so its reserved ranges are not
+    checked: vendor firmware can store data there (for example, the K686 Pro stock firmware keeps key-table entries at
+    0xD0F0-0xD107), and only code in those ranges fails.
   * Before the erase, reads the bootloader's first page and checks its first instructions: the transfer report, its page
     size, and the bootloader are checked before anything is written.
   * After the write, reads 0x0000-0xEFFF back and compares it with the image; 55 (enable) and 5A (reboot) are sent only
@@ -76,9 +76,9 @@ CONTROL_TIMEOUT_MS = 5000
 
 STOCK_IDS = {(0x258a, 0x0049): "stock firmware", (0x258a, 0x010c): "stock firmware",
              (0x258a, 0x019d): "stock firmware"}
-QMK_IDS = {(0x5244, 0x0668): "QMK K668", (0x5244, 0x0686): "QMK K686",
+QMK_IDS = {(0x5244, 0x0668): "QMK K668", (0x5244, 0x1686): "QMK K686 Pro",
            (0x5244, 0x0689): "QMK K689", (0x5244, 0x1689): "QMK K689 Pro",
-           (0x5244, 0x0761): "QMK K761"}
+           (0x5244, 0x1761): "QMK K761 Pro"}
 ISP_IDS = {(0x0603, 0x1020): "ISP bootloader"}
 APP_IDS = {**STOCK_IDS, **QMK_IDS}
 ALL_IDS = {**APP_IDS, **ISP_IDS}
@@ -104,7 +104,8 @@ APP_TIMEOUT = 30                         # seconds to wait for the firmware afte
 ERASE_SETTLE = 2.0                       # seconds after the erase before the next command
 
 KNOWN_BOOTLOADERS = {   # MD5 of the 4 KB bootloader -> label
-    "3e0ebd0c440af5236d7ff8872343f85d": "SH68F90 ISP bootloader 3e0ebd0c (on the K668, K686, K689, K689 Pro, and K761)",
+    "3e0ebd0c440af5236d7ff8872343f85d": "SH68F90 ISP bootloader 3e0ebd0c (on the K668, K686 Pro, K689, K689 Pro, "
+                                        "and K761 Pro)",
     "2d169670eae0d36eae8188562c1f66e8": "SH68F90 ISP bootloader 2d169670",
     "cfc8661da8c9d7e351b36c0a763426aa": "SH68F90 ISP bootloader cfc8661d",
 }

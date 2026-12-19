@@ -1,7 +1,7 @@
 {
   "name": "Redragon K761-RGB-PRO Wyvern LCD (QMK)",
   "vendorId": "0x5244",
-  "productId": "0x0761",
+  "productId": "0x1761",
   "matrix": {
     "rows": 21,
     "cols": 6

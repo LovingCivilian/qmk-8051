@@ -31,7 +31,7 @@
     "usb": {
         "device_version": "1.0.0",
         "max_power": 500,
-        "pid": "0x0761",
+        "pid": "0x1761",
         "vid": "0x5244"
     },
     "layouts": {

@@ -7,7 +7,7 @@
 #include "host_driver.h"
 #include "action.h"
 
-/* 3-position switch values, numbered to match the stock K686 and K689 Pro firmware */
+/* 3-position switch values, numbered to match the stock K686 Pro and K689 Pro firmware */
 enum { WIRELESS_OFF, WIRELESS_24G, WIRELESS_BT };
 
 /* Values for wireless_link_state. Link drivers may report other values, which are treated as no link. */
@@ -18,7 +18,7 @@ enum { WIRELESS_LINK_NONE, WIRELESS_LINK_PAIRING, WIRELESS_LINK_CONNECTING, WIRE
 
 /*
  * Link driver interface. Implemented by the board's link driver (bk3632.c) and called by this module (or directly by
- * the K686 code). The BK3632 driver does not call back into this module.
+ * the K686 Pro code). The BK3632 driver does not call back into this module.
  */
 
 /* Host driver used in 2.4G and BT modes */
@@ -31,7 +31,7 @@ extern __xdata uint8_t wireless_link_percent;
  * (wraps at 256) */
 extern __xdata uint8_t wireless_link_reading;
 extern __xdata uint8_t wireless_link_readings;
-/* Set by the link driver on any frame that resets the idle timer; cleared by this module (or the K686 code) */
+/* Set by the link driver on any frame that resets the idle timer; cleared by this module (or the K686 Pro code) */
 extern __xdata bool wireless_link_activity;
 
 /* Initializes the link at startup in the OFF state. */

@@ -2,15 +2,16 @@
 
 #pragma once
 
-/* LED positions of the K686 for the lighting effects (led_fx.c includes this file). */
+/* K686 Pro LED positions for lighting effects (included by led_fx.c). */
 
 /*
- * Position of each LED along the zone, 0-191, by slot (matrix row * 6 + matrix column; LED rows 0-5 are the key
- * rows). F_POS modes add it to the hue (F_REV: subtract it), and F_MOVE modes shift the hue so that the colors move
- * toward higher positions.
- * Keys: key center x on a 19.5-unit-wide board, so position grows from left to right. 0 where there is no key.
- * LED_FX_SKIP: the indicators, which k686.c drives: Num Lock and Caps Lock at matrix row 14, column 0, the battery
- * LED at matrix row 11, column 4, and the mode LED at matrix row 11, column 5.
+ * Position of each LED along the zone (0-191), indexed by slot (matrix row * 6 + matrix column, where LED rows 0-5 are
+ * the key rows). F_POS modes add this position to the hue (or subtract it with F_REV), and F_MOVE modes shift the hue
+ * so colors travel toward higher positions.
+ * Keys: scaled from each key's center x-coordinate across the 19.5-unit-wide board, increasing left to right; 0 where
+ * there is no key.
+ * LED_FX_SKIP: indicator LEDs driven by k686_pro.c (Num Lock and Caps Lock at matrix row 14, column 0; battery LED at
+ * matrix row 11, column 4; mode LED at matrix row 11, column 5).
  */
 static __code const uint8_t led_pos[LED_FX_COLUMNS * LED_FX_ROWS] = {
     // clang-format off

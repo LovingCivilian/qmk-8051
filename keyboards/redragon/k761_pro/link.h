@@ -44,7 +44,7 @@ extern __xdata uint8_t link_usb_power;
 extern __xdata uint8_t link_battery;
 extern __xdata uint8_t link_battery_count;
 /* LINK_BATTERY_CRITICAL: battery percentage threshold. Several consecutive readings below this mark the battery
- * critical (k761.c). On battery, link.c polls A0 every LINK_BATTERY_CRITICAL_MS while readings stay below it. */
+ * critical (k761_pro.c). On battery, link.c polls A0 every LINK_BATTERY_CRITICAL_MS while readings stay below it. */
 #define LINK_BATTERY_CRITICAL 10
 /* Byte 3 of the last switch-bearing F1 reply: bit 0 is 0 while charging, 1 when full (stock 0x8E39).
  * LINK_CHARGE_UNKNOWN until first received. */
@@ -100,7 +100,7 @@ void link_task(void);
 void link_connect(uint8_t mode);
 /* Send B8 to pair on the given mode/channel; sets link state to pairing. */
 void link_pair(uint8_t mode);
-/* Callback from link_task() when the other chip replies to B4 in 2.4G or BT mode (defined in k761.c). */
+/* Callback from link_task() when the other chip replies to B4 in 2.4G or BT mode (defined in k761_pro.c). */
 void link_radio_connecting(void);
 /* Sets an LCD frame's data byte and queues the frame if the value changed. Use link_lcd_screen() for LCD_SCREEN. */
 void link_lcd_set(uint8_t frame, uint8_t value);
@@ -130,7 +130,7 @@ void link_wake(void);
  */
 void link_resume(void);
 /* Called by link_task() with byte 4 of each F1 reply where byte 1 is F1 and byte 3 is not AA (the replies the stock
- * firmware treats as switch positions). Defined in k761.c. */
+ * firmware treats as switch positions). Defined in k761_pro.c. */
 void link_switches_received(uint8_t switches);
 
 /* Declared here so main.c (which includes this header via MCS51_ISR_HEADERS in rules.mk) registers it in the interrupt

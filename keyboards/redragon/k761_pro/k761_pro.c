@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "k761.h"
+#include "k761_pro.h"
 #include "led_pwm.h"
 #include "link.h"
 #include "usb_device.h"
@@ -103,8 +103,9 @@ static __xdata uint8_t usb_stopped;
 
 /* Idle sleep in 2.4G/BT modes on battery. The board sleeps once K761_IDLE_SLEEP_MS has elapsed since both the last
  * key/roller event and the last idle_time reset (mode change, USB power change, or wake from sleep). Override
- * K761_IDLE_SLEEP_MS or define K761_IDLE_SLEEP_USB (to allow sleep on USB power) in a keymap's config.h. At critical
- * battery, the board sleeps immediately and goes back to sleep CRITICAL_AWAKE_MS after each wake, matching the K686. */
+ * K761_IDLE_SLEEP_MS or define K761_IDLE_SLEEP_USB (to allow sleep on USB power) in a keymap's config.h. When the
+ * battery is critical, the board sleeps immediately and goes back to sleep CRITICAL_AWAKE_MS after each wake, matching
+ * the K686 Pro. */
 #ifndef K761_IDLE_SLEEP_MS
 #    define K761_IDLE_SLEEP_MS 180000
 #endif
@@ -122,7 +123,7 @@ static __xdata uint16_t link_key_time;
 static __xdata uint8_t  link_key_paired;
 
 /*
- * Low-battery handling in 2.4G/BT modes on battery (using K686 thresholds, updated on each new A0 reading):
+ * Low-battery handling in 2.4G/BT modes on battery (using K686 Pro thresholds, updated on each new A0 reading):
  * - Below BATTERY_LOW: sets battery_low, turning off key lighting. Each key press then blinks the M LED red for
  *   BLINK_PHASES phases of BLINK_TICKS ticks, starting lit.
  * - CRITICAL_READINGS consecutive readings below LINK_BATTERY_CRITICAL (about 2 s): sets k761_battery_critical, turning
@@ -368,10 +369,11 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     return true;
 }
 
-/* Process slide switches from F1 reply byte 4 (called by link.c). Matching stock, a new position takes effect after two
- * consecutive identical replies. Bits 5:4 are 11 = OFF (wired), 10 = 2.4G, 01 = BT; stock decodes bit 4 == 0 as 2.4G
- * (0x2E7B). Default layer is 0 for WIN and 2 for MAC (layers 2-3 hold the stock MAC keymaps). Entering MAC mode clears
- * and saves Win Lock (matching GU_TOGG and K686), whereas stock leaves it enabled and ignores it in MAC mode. */
+/* Process slide switches from F1 reply byte 4 (called by link.c). Matching stock firmware, a new position takes effect
+ * after two consecutive identical replies. Bits 5:4 are 11 = OFF (wired), 10 = 2.4G, 01 = BT; stock decodes bit 4 == 0
+ * as 2.4G (0x2E7B). The default layer is 0 for WIN and 2 for MAC (layers 2-3 hold the stock MAC keymaps). Entering MAC
+ * mode clears and saves Win Lock (matching GU_TOGG and K686 Pro), whereas stock leaves it enabled and ignores it in MAC
+ * mode. */
 #define SWITCH_REPLIES 2
 static __xdata uint8_t win_replies;
 static __xdata uint8_t mac_replies;

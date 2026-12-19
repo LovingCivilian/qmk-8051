@@ -2,7 +2,7 @@
 
 #pragma once
 
-/* LED positions of the K761 for the lighting effects (led_fx.c includes this file). */
+/* K761 Pro LED positions for lighting effects (included by led_fx.c). */
 
 /*
  * Position of each LED along the zone (0-191), indexed by slot (matrix row * 6 + matrix column, where LED rows 0-5 are
@@ -10,8 +10,8 @@
  * so colors travel toward higher positions.
  * Keys: scaled from each key's center x-coordinate across the 22.75-unit-wide layout in keyboard.json, increasing left
  * to right; 0 where there is no key.
- * LED_FX_SKIP: indicator LEDs driven by k761.c (Num Lock, Caps Lock, and Scroll Lock at matrix row 14, column 3; M LED
- * at matrix row 16, column 3).
+ * LED_FX_SKIP: indicator LEDs driven by k761_pro.c (Num Lock, Caps Lock, and Scroll Lock at matrix row 14, column 3; M
+ * LED at matrix row 16, column 3).
  */
 static __code const uint8_t led_pos[LED_FX_COLUMNS * LED_FX_ROWS] = {
     // clang-format off

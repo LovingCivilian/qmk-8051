@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "k686.h"
+#include "k686_pro.h"
 #include "led_pwm.h"
 #include "bk3632.h"
 #include "usb_device.h"
@@ -79,7 +79,8 @@ void keyboard_post_init_kb(void) {
 /* Consumer page usage of K686_VCMD */
 #define VOICE_COMMAND 0x0CF
 
-/* The protocol's host driver: k686.c sets it again at OFF, and a keymap can type through it at 2.4G and BT. */
+/* The protocol's host driver: k686_pro.c restores it in OFF mode, and a keymap can still type through it in 2.4G and BT
+ * modes. */
 host_driver_t *k686_usb_driver;
 
 /* The USB device is off at 2.4G and BT, as in the stock firmware. A keymap can keep it on. */

@@ -4,7 +4,7 @@
 
 #include "redragon_sh68f90.h"
 
-/* Keyboard keycodes (k761.c):
+/* Keyboard keycodes (k761_pro.c):
  *   K761_ATAB             Alt+Tab (stock Fn+F3); keeps Alt held until its layer deactivates, or for 840 ms after the
  *                         last release on the base layer
  *   K761_RLMD             toggle roller mode between volume and key LED brightness (saved with lighting settings)

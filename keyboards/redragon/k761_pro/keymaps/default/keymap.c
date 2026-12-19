@@ -2,9 +2,9 @@
 
 #include QMK_KEYBOARD_H
 
-/* Layers 0 and 1 are used in WIN mode, and layers 2 and 3 in MAC mode (selected by the WIN/MAC switch; see k761.c). In
- * volume mode, the roller adjusts volume and pressing it sends Mute. In brightness mode, it adjusts key LED brightness
- * and pressing it toggles the key LEDs (see k761.h). */
+/* Layers 0 and 1 are used in WIN mode, and layers 2 and 3 in MAC mode (selected by the WIN/MAC switch; see k761_pro.c).
+ * In volume mode, the roller adjusts volume and pressing it sends Mute. In brightness mode, it adjusts key LED
+ * brightness and pressing it toggles the key LEDs (see k761_pro.h). */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [0] = LAYOUT_fullsize_ansi(
         KC_ESC,  KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  KC_PSCR, KC_SCRL, KC_PAUS, K761_RLPR,
@@ -20,7 +20,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
      * - Fn+Win: toggle Win Lock
      * - Fn+roller press: toggle roller between volume and key LED brightness
      * - Fn+Ctrl+Backspace: clear saved settings and reboot
-     * - Fn+1-Fn+3: connect/pair BT1-BT3; Fn+4: connect/pair 2.4G (see k761.h)
+     * - Fn+1-Fn+3: connect/pair BT1-BT3; Fn+4: connect/pair 2.4G (see k761_pro.h)
      * - Fn+App: show battery level
      * - Lighting (hold Shift to reverse): Ins = mode, Home = hue, PgUp = saturation, Del = brightness, End = speed,
      *   PgDn = on/off */

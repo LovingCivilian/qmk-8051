@@ -2,9 +2,9 @@
 
 #include QMK_KEYBOARD_H
 
-/* Layers 0 and 1 at WIN, layers 2 and 3 at MAC (the MAC/WIN switch, k686.c). The knob press sends Mute, or turns the
- * key LEDs on and off while the knob is in brightness mode (k686.h). Fn+F4 and Fn+F5 send Win+H and Win+D also while
- * Win Lock is on (redragon_sh68f90.c). */
+/* Layers 0 and 1 are used in WIN mode, and layers 2 and 3 in MAC mode (selected by the MAC/WIN switch; see k686_pro.c).
+ * Pressing the knob sends Mute in volume mode, or toggles the key LEDs in brightness mode (k686_pro.h). Fn+F4 and Fn+F5
+ * send Win+H and Win+D even while Win Lock is active (redragon_sh68f90.c). */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [0] = LAYOUT_1800_ansi(
         KC_ESC,  KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  KC_DEL,  KC_INS,  KC_PGUP, KC_PGDN, K686_KNPR,

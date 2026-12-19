@@ -1,7 +1,7 @@
 {
   "name": "Redragon K686-RGB-PRO Eisa (QMK)",
   "vendorId": "0x5244",
-  "productId": "0x0686",
+  "productId": "0x1686",
   "matrix": {
     "rows": 19,
     "cols": 6

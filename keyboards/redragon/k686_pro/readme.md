@@ -3,14 +3,14 @@
 The K686-RGB-PRO is a 98-key ANSI mechanical keyboard with a knob, a MAC/WIN switch, and a battery for 2.4 GHz and Bluetooth modes. It uses a Sinowealth SH68F90A microcontroller. Because other keyboards may share its stock `258a:010c` USB ID, check the label on the back to make sure the model number starts with **K686** and ends with **-RGB-PRO** (for example, `K686WB-RGB-PRO`).
 
 - **Keyboard Maintainer:** [mdmower](https://github.com/mdmower)
-- **Hardware Supported:** Redragon K686WB-RGB-PRO with Sinowealth SH68F90A MCU (stock `258a:010c`, QMK `5244:0686`)
+- **Hardware Supported:** Redragon K686WB-RGB-PRO with Sinowealth SH68F90A MCU (stock `258a:010c`, QMK `5244:1686`)
 - **Status:** Tested on Linux (wired, 2.4G, and Bluetooth) and Windows 11 (wired)
 
 Before flashing for the first time, follow the [Prerequisites](../../../readme.md#prerequisites) and [Getting Started](../../../readme.md#getting-started) sections in the top-level README to install the Sinowealth ISP udev rule (on Linux) and back up your stock firmware. Set the mode switch to **OFF** whenever backing up or flashing, as both stock firmware and QMK disable USB in 2.4G and Bluetooth modes. Then, build and flash QMK:
 
 ```sh
 # Build and flash the default keymap (or pass -km via for the VIA keymap); reboots into the ISP bootloader automatically
-qmk flash -kb redragon/k686 -km default
+qmk flash -kb redragon/k686_pro -km default
 ```
 
 ## Bootloader
@@ -23,7 +23,7 @@ With the mode switch at **OFF**, enter the Sinowealth ISP bootloader (`0603:1020
 
 ## Keymaps and Lighting
 
-- **Keymaps:** `default` and `via` ([redragon_k686_via.json](keymaps/via/redragon_k686_via.json), ~1050 bytes available for macros). The `via` keymap has the four layers of `default`. Layers 0 and 1 are the WIN base and Fn layers, and layers 2 and 3 are the MAC base and Fn layers.
+- **Keymaps:** `default` and `via` ([redragon_k686_pro_via.json](keymaps/via/redragon_k686_pro_via.json), ~1050 bytes available for macros). Both keymaps share the same four layers: layers 0 and 1 are the WIN base and Fn layers, and layers 2 and 3 are the MAC base and Fn layers.
 - **Free flash space:** 17.6 KB (`default`, store at `0xEA00–0xEDFF`), 5.4 KB (`via`, store at `0xDE00–0xEDFF`).
 - **Base layer:** 98-key ANSI layout (`LAYOUT_1800_ansi`) and the knob at the top right.
 - **Mode switch:** **OFF** selects wired USB mode, **2.4G** connects to the USB receiver, and **BT** connects to the host on the selected Bluetooth channel (BT1–BT3, advertising as "K686 Eisa Pro BT5.0" for Bluetooth LE and "K686 Eisa Pro BT3.0" for classic Bluetooth). In **2.4G** and **BT** modes, the USB port is used only for charging.
@@ -72,8 +72,8 @@ Battery monitoring and idle sleep apply only in **2.4G** and **BT** modes on bat
 
 In addition to the general [8051 platform limitations](../../../readme.md#known-limitations):
 
-- **Tap and one-shot keys:** Disabled in all K686 keymaps (`NO_ACTION_TAPPING` and `NO_ACTION_ONESHOT` in `config.h`) to save flash space.
-- **NKRO keycode range:** The K686's NKRO report has a 14-byte bitmap (`NKRO_REPORT_BITS = 14`) so that it fits the shared 16-byte USB endpoint, and the bitmap covers usages up to `F20`. Keycodes above `F20`, such as `F21–F24` and the international and language keys, are sent only while NKRO is off.
+- **Tap and one-shot keys:** Disabled in all K686 Pro keymaps (`NO_ACTION_TAPPING` and `NO_ACTION_ONESHOT` in `config.h`) to save flash space.
+- **NKRO keycode range:** The K686 Pro's NKRO report uses a 14-byte bitmap (`NKRO_REPORT_BITS = 14`) to fit the shared 16-byte USB endpoint, covering usages up to `F20`. Keycodes above `F20` (such as `F21–F24` and international/language keys) are only sent when NKRO is off.
 - **No debug console:** `print` and the QMK console are unavailable (`NO_PRINT`).
 
 ## Hardware

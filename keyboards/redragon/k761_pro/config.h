@@ -19,21 +19,21 @@
 #define LED_PWM_PULSE_START 0x88
 
 /* LED layout for lighting effects: one column per matrix row, 6 LEDs per column, in a single zone. Indicator LEDs sit
- * at matrix positions without keys (marked LED_FX_SKIP in led_fx_pos.h) and are driven by k761.c. */
+ * at matrix positions without keys (marked LED_FX_SKIP in led_fx_pos.h) and are driven by k761_pro.c. */
 #define LED_FX_COLUMNS MATRIX_ROWS
 #define LED_FX_ROWS 6
 #define LED_FX_SKIP_ENABLE
 /* EEPROM layout: LED_FX_SAVE_SIZE bytes of lighting settings (led_fx.h), followed by REDRAGON_KB_SETTINGS bytes for
- * roller mode, time format, and BT channel (k761.c). */
+ * roller mode, time format, and BT channel (k761_pro.c). */
 #define REDRAGON_KB_SETTINGS 3
 #define EECONFIG_KB_DATA_SIZE 9
-/* Enables led_fx_color() in k761.c to override key colors for the battery level display (K761_BATT) and turn off key
- * lighting at low battery. */
+/* Enables led_fx_color() in k761_pro.c to override key colors for the battery level display (K761_BATT) and turn off
+ * key lighting at low battery. */
 #define LED_FX_COLOR_HOOK
 /* LEDs are lit when USB is configured and not suspended, or in 2.4G/BT mode (link_mode > 0x01, where 0x01 is
- * LINK_MODE_WIRED in link.h) unless the battery is critical (k761.c). The USB device is stopped in 2.4G/BT mode, and
- * also at startup until the switch position is known. Keeping LEDs off during startup prevents them from flashing on
- * and back off before the host configures USB. */
+ * LINK_MODE_WIRED in link.h) unless the battery is critical (k761_pro.c). The USB device is stopped in 2.4G/BT mode,
+ * and at startup until the switch position is known. Keeping LEDs off during startup prevents them from briefly
+ * flashing before the host configures USB. */
 #ifndef __ASSEMBLER__
 extern __xdata unsigned char link_mode;
 extern __xdata unsigned char k761_battery_critical;
@@ -45,7 +45,7 @@ extern __xdata unsigned char k761_battery_critical;
  * pressing and releasing an encoder-map keycode. */
 #define ENCODER_MAP_KEY_DELAY 10
 
-/* Power down the MCU during USB suspend; keys wake it if the host enabled remote wake-up (see k761.c). */
+/* Power down the MCU during USB suspend; keys wake it if the host enabled remote wake-up (see k761_pro.c). */
 #define SH68F90_SUSPEND_SLEEP
 
 /* The NKRO report has a 14-byte key bitmap (usages 0x00-0x6F) so that it fits a 16-byte packet of the shared
