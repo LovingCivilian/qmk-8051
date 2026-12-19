@@ -98,10 +98,13 @@ static void wake_host(void) {
 /* IEPnRDY stays set until the host has read the packet in the endpoint's buffer (datasheet 8.4.4). */
 
 /* Waits up to about 10 ms, as LUFA does, for the host to read the packet that EP1 holds, if the device is configured
- * and the bus is active. Without the wait, reports that come faster than the host polls replace each other in the
- * kept report, and a press with its release can be lost. */
+ * and the bus is active. Without the wait, reports that come faster than the host polls replace each other in the kept
+ * report, and a press with its release can be lost. Also reads RSTSTAT to restart the watchdog (datasheet 8.8); the
+ * main loop does not run during a VIA macro, so a long one can exceed the watchdog period. */
 static void wait_ep1(void) {
     uint8_t timeout = 255;
+
+    (void)RSTSTAT;
     if (!usb_configured || usb_suspended || usb_wakeup_sent) {
         return;
     }
