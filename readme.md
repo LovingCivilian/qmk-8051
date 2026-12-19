@@ -22,6 +22,12 @@ _Use this software at your own risk. Flashing custom firmware can render your ha
 
 Many Redragon keyboards come in multiple hardware revisions, such as wireless variants or boards with Sonix ARM MCUs. **Your keyboard is only supported if both its model number and stock USB VID:PID match the table above.** The model number on the label can have extra letters before `-RGB` (for example, `K689WBB-RGB` is a K689-RGB). See each keyboard's directory for its keymaps, shortcuts, and hardware notes.
 
+## Download
+
+Prebuilt firmware for every supported keyboard is on the [releases page](https://github.com/mdmower/qmk-8051/releases). A release only includes keyboards that changed, so look for the newest one with a zip for your keyboard. The zip has everything you need to back up your keyboard, flash QMK, and set up VIA, so you can skip setting up the build environment and cloning this repository in [Prerequisites](#prerequisites).
+
+Unzip the file, open a terminal in that folder, and follow [Getting Started](#getting-started) (skipping step 2). Flash the `via` firmware to remap keys in your browser, or the `default` firmware for the standard layout.
+
 ## Prerequisites
 
 - **Python 3 on Linux or Windows** to run the backup and flash scripts (which use only the Python standard library; macOS is not supported).
@@ -231,9 +237,9 @@ Every supported keyboard includes a `default` keymap and a `via` keymap with the
 
 To configure your keyboard in VIA:
 
-1. Build and flash the `via` keymap (`redragon_<kb>_via.bin` or `redragon_<kb>_via.hex`).
+1. Download or build the `via` keymap firmware for your keyboard and flash it.
 2. Open [usevia.app](https://usevia.app) in Chrome or Chromium and enable **Show Design tab** in the **Settings** tab.
-3. In the **Design** tab, load `keyboards/redragon/<kb>/keymaps/via/redragon_<kb>_via.json`.
+3. In the **Design** tab, load `redragon_<kb>_via.json` from the zip (or from `keyboards/redragon/<kb>/keymaps/via/` if you built the firmware yourself).
 4. In the **Configure** tab, authorize your keyboard.
 
 ### Settings Persistence
