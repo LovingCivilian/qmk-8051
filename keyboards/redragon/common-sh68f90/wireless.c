@@ -14,8 +14,11 @@
 #    include "eeprom_sh68f90_code_flash.h"
 #endif
 
-#if !defined(WIRELESS_MODE_24G_PIN) || !defined(WIRELESS_MODE_BT_PIN) || !defined(WIRELESS_USB_POWER_PIN) || !defined(WIRELESS_CHARGE_PIN)
+#if !defined(WIRELESS_INPUTS_FROM_LINK) && (!defined(WIRELESS_MODE_24G_PIN) || !defined(WIRELESS_MODE_BT_PIN) || !defined(WIRELESS_USB_POWER_PIN) || !defined(WIRELESS_CHARGE_PIN))
 #    error "WIRELESS_MODE_24G_PIN, WIRELESS_MODE_BT_PIN, WIRELESS_USB_POWER_PIN, or WIRELESS_CHARGE_PIN is not defined"
+#endif
+#if defined(WIRELESS_IDLE_SLEEP_USB) && !defined(WIRELESS_INPUTS_FROM_LINK)
+#    error "WIRELESS_IDLE_SLEEP_USB is defined without WIRELESS_INPUTS_FROM_LINK"
 #endif
 #if !defined(LED_FX_COLOR_HOOK)
 #    error "LED_FX_COLOR_HOOK is not defined"
@@ -39,6 +42,12 @@
 #ifndef WIRELESS_RECOVERED_READINGS
 #    define WIRELESS_RECOVERED_READINGS 5
 #endif
+#ifndef WIRELESS_PAIRING_POLLS
+#    define WIRELESS_PAIRING_POLLS 8
+#endif
+#ifndef WIRELESS_CONNECTING_POLLS
+#    define WIRELESS_CONNECTING_POLLS 25
+#endif
 #ifndef WIRELESS_NUMBER_ROW
 #    define WIRELESS_NUMBER_ROW 1
 #endif
@@ -56,10 +65,7 @@
 #define PAIR_HOLD_MS 3000
 #define CHANNEL_KEY_24G 4
 
-/* Indicator blink half-periods are LINK_PAIRING_POLLS while pairing and LINK_CONNECTING_POLLS while connecting. The
- * low-battery warning starts lit and toggles LOW_BLINK_CHANGES times, every LOW_BLINK_POLLS polls. */
-#define LINK_PAIRING_POLLS 8
-#define LINK_CONNECTING_POLLS 25
+/* The low-battery warning starts lit and toggles LOW_BLINK_CHANGES times, once every LOW_BLINK_POLLS polls. */
 #define LOW_BLINK_CHANGES 10
 #define LOW_BLINK_POLLS 16
 
@@ -71,7 +77,11 @@ _Static_assert(MCS51_POLL_COUNTS(SLEEP_POLL_MS) >= 1 && MCS51_POLL_COUNTS(SLEEP_
 /* P0.0 and P0.1 */
 #define USB_PINS 0x03
 
+#ifdef WIRELESS_INPUTS_FROM_LINK
+__xdata uint8_t wireless_mode = WIRELESS_UNKNOWN;
+#else
 __xdata uint8_t wireless_mode = WIRELESS_OFF;
+#endif
 __xdata uint8_t wireless_bt_channel;
 __xdata bool    wireless_usb_power;
 __xdata bool    wireless_charging;
@@ -84,10 +94,12 @@ static host_driver_t *usb_driver;
 static bool           usb_stopped;
 
 static uint16_t poll_time;
-static uint8_t  switch_next = WIRELESS_OFF;
-static uint8_t  switch_count;
-static uint8_t  power_count;
-static uint8_t  charge_count;
+#ifndef WIRELESS_INPUTS_FROM_LINK
+static uint8_t switch_next = WIRELESS_OFF;
+static uint8_t switch_count;
+static uint8_t power_count;
+static uint8_t charge_count;
+#endif
 
 static uint8_t  channel_key;
 static uint16_t channel_key_time;
@@ -114,12 +126,22 @@ __attribute__((weak)) bool wireless_usb_at_radio_user(void) {
     return false;
 }
 
+#ifndef WIRELESS_INPUTS_FROM_LINK
 static uint8_t switch_position(void) {
     return !gpio_read_pin(WIRELESS_MODE_24G_PIN) ? WIRELESS_24G : !gpio_read_pin(WIRELESS_MODE_BT_PIN) ? WIRELESS_BT : WIRELESS_OFF;
 }
+#endif
 
-/* Release keys through the outgoing mode's driver. When switching to OFF, turn the link off after releasing them. */
-static void set_mode(uint8_t mode) {
+void wireless_stop_usb(void) {
+    if (!usb_stopped) {
+        usb_device_stop();
+        usb_stopped = true;
+    }
+}
+
+/* Release keys through the outgoing mode's driver. When switching to OFF, turn the link off only after releasing them.
+ * With WIRELESS_INPUTS_FROM_LINK, the board stops USB itself once the link leaves wired mode. */
+void wireless_set_mode(uint8_t mode) {
     if (mode == wireless_mode) {
         return;
     }
@@ -127,10 +149,11 @@ static void set_mode(uint8_t mode) {
     channel_key = 0;
     idle_time   = timer_read32();
     if (mode != WIRELESS_OFF) {
-        if (!usb_stopped && !wireless_usb_at_radio_user()) {
-            usb_device_stop();
-            usb_stopped = true;
+#ifndef WIRELESS_INPUTS_FROM_LINK
+        if (!wireless_usb_at_radio_user()) {
+            wireless_stop_usb();
         }
+#endif
         host_set_driver(&wireless_link_driver);
         wireless_link_connect(mode == WIRELESS_BT ? wireless_bt_channel : 0, false);
     } else {
@@ -144,6 +167,13 @@ static void set_mode(uint8_t mode) {
     wireless_mode = mode;
     wireless_lit  = mode != WIRELESS_OFF && !wireless_battery_critical;
 }
+
+#ifdef WIRELESS_INPUTS_FROM_LINK
+void wireless_set_usb_power(bool on) {
+    wireless_usb_power = on;
+    idle_time          = timer_read32();
+}
+#endif
 
 /* Channel 0 is 2.4G; 1-3 are BT1-BT3. The BT channel is saved. */
 static void select_channel(uint8_t ch, bool pair) {
@@ -242,7 +272,7 @@ static void battery_task(void) {
 
 static void indicator_task(void) {
     uint8_t state = wireless_link_state;
-    uint8_t half  = state == WIRELESS_LINK_PAIRING ? LINK_PAIRING_POLLS : state == WIRELESS_LINK_CONNECTING ? LINK_CONNECTING_POLLS : 0;
+    uint8_t half  = state == WIRELESS_LINK_PAIRING ? WIRELESS_PAIRING_POLLS : state == WIRELESS_LINK_CONNECTING ? WIRELESS_CONNECTING_POLLS : 0;
     uint8_t f     = 0;
 
     if (wireless_mode != WIRELESS_OFF && state >= WIRELESS_LINK_PAIRING && state <= WIRELESS_LINK_CONNECTED) {
@@ -325,6 +355,13 @@ void led_fx_color(uint8_t slot, __data uint8_t *rgb) {
     rgb[2] = 0;
 }
 
+#ifdef WIRELESS_INPUTS_FROM_LINK
+static void idle_sleep(void) {
+    wireless_idle_sleep_kb();
+    idle_time = timer_read32();
+    wake_time = idle_time;
+}
+#else
 static uint8_t sleep_power_count;
 
 static bool idle_sleep_poll(void) {
@@ -378,6 +415,7 @@ static void idle_sleep(void) {
     idle_time = timer_read32();
     wake_time = idle_time;
 }
+#endif
 
 /* Defer idle sleep while an EEPROM save is pending or in progress; otherwise the save would stall until wake. */
 #ifdef EEPROM_SH68F90_CODE_FLASH
@@ -387,10 +425,11 @@ static void idle_sleep(void) {
 #endif
 
 /*
- * Idle sleep applies in 2.4G and BT modes when running on battery with the USB device stopped (a keymap may keep USB
- * running). The board sleeps once WIRELESS_IDLE_SLEEP_MS has elapsed since both the last key event (QMK input activity)
- * and the last idle-timer reset (mode change, becoming connected, link activity, losing USB power, or waking). At
- * critical battery, it sleeps immediately and again CRITICAL_AWAKE_MS after each wake.
+ * Idle sleep applies in 2.4G and BT modes when the USB device is stopped (a keymap may keep USB running) and the board
+ * is on battery, or on USB power if WIRELESS_IDLE_SLEEP_USB is defined. The board sleeps once WIRELESS_IDLE_SLEEP_MS
+ * has passed since both the last key event (QMK input activity) and the last idle-timer reset (mode change, connection,
+ * link activity, loss of USB power, or wake). At critical battery, it sleeps immediately and again CRITICAL_AWAKE_MS
+ * after each wake.
  */
 static void idle_task(void) {
     uint8_t state = wireless_link_state;
@@ -400,9 +439,14 @@ static void idle_task(void) {
         wireless_link_activity = false;
     }
     last_state = state;
-    if (wireless_mode == WIRELESS_OFF || !usb_stopped || wireless_usb_power || EEPROM_BUSY()) {
+    if (wireless_mode == WIRELESS_OFF || !usb_stopped || EEPROM_BUSY()) {
         return;
     }
+#ifndef WIRELESS_IDLE_SLEEP_USB
+    if (wireless_usb_power) {
+        return;
+    }
+#endif
     if (wireless_battery_critical ? timer_elapsed32(wake_time) >= CRITICAL_AWAKE_MS : timer_elapsed32(idle_time) >= WIRELESS_IDLE_SLEEP_MS && last_input_activity_elapsed() >= WIRELESS_IDLE_SLEEP_MS) {
         idle_sleep();
     }
@@ -430,16 +474,20 @@ bool sh68f90_sleep_poll_kb(void) {
 #endif
 
 void wireless_task(void) {
+#ifndef WIRELESS_INPUTS_FROM_LINK
     uint8_t pos, level, low;
+#endif
 
     if (!usb_driver) {
+        usb_driver = host_get_driver();
+#ifndef WIRELESS_INPUTS_FROM_LINK
         /* Accept the startup switch position immediately. Without a USB host, the USB controller reports suspend a few
          * milliseconds after boot; without this, the MCU would enter sleep (SH68F90_SUSPEND_SLEEP) and delay mode
          * selection for SWITCH_POLLS polls inside sleep. */
-        usb_driver   = host_get_driver();
         switch_next  = switch_position();
         switch_count = SWITCH_POLLS;
-        set_mode(switch_next);
+        wireless_set_mode(switch_next);
+#endif
     }
     if (channel_key && !channel_key_paired && timer_elapsed(channel_key_time) >= PAIR_HOLD_MS) {
         select_channel(channel_key == CHANNEL_KEY_24G ? 0 : channel_key, true);
@@ -448,9 +496,10 @@ void wireless_task(void) {
 
     if (timer_elapsed(poll_time) >= POLL_MS) {
         poll_time = timer_read();
-        pos       = switch_position();
-        level     = gpio_read_pin(WIRELESS_USB_POWER_PIN);
-        low       = !gpio_read_pin(WIRELESS_CHARGE_PIN);
+#ifndef WIRELESS_INPUTS_FROM_LINK
+        pos   = switch_position();
+        level = gpio_read_pin(WIRELESS_USB_POWER_PIN);
+        low   = !gpio_read_pin(WIRELESS_CHARGE_PIN);
 
         if (pos != switch_next) {
             switch_next  = pos;
@@ -459,7 +508,7 @@ void wireless_task(void) {
             switch_count++;
         }
         if (switch_count == SWITCH_POLLS) {
-            set_mode(switch_next);
+            wireless_set_mode(switch_next);
         }
 
         if (level == wireless_usb_power) {
@@ -479,6 +528,7 @@ void wireless_task(void) {
             wireless_charging = low;
             charge_count      = 0;
         }
+#endif
 
         battery_task();
         indicator_task();

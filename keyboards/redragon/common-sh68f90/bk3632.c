@@ -714,7 +714,8 @@ void wireless_link_task(void) {
     if (!P4_7) {
         return;
     }
-    /* The reports queued before a change of the link, such as the releases of set_mode(), go to the link that ends */
+    /* Reports queued before a link change, such as key releases from wireless_set_mode(), must be sent on the
+     * current link. */
     if ((ctrl & CTRL_LINK) && !queue_count && !pending) {
         ctrl &= ~CTRL_LINK;
         send_short(CMD_LINK, link_pair, channel);
