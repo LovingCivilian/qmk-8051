@@ -24,9 +24,9 @@ Before running the scripts:
         ```powershell
         & "path\to\qmk_driver_installer.exe" --all --force util\drivers.txt
         ```
-    - **[Zadig](https://zadig.akeo.ie/)**: This option requires the keyboard to already be at the WCH bootloader. Open Zadig and select **Options → List All Devices**. Find the device with USB ID `4348 55E0` (the bootloader has no product string, so identify it by USB ID), select **WinUSB**, and click **Install Driver**.
+    - **[Zadig](https://zadig.akeo.ie/)**: You can also run Zadig before the keyboard enters the bootloader. Open Zadig and choose **Device → Create New Device**. Enter any name (for example, `WCH ISP Bootloader`) and the USB ID `4348` `55E0`, select **WinUSB**, and click **Install Driver**.
 
-      During the initial switch (section 2), the keyboard first enters the WCH bootloader at step 3; if the script stops at step 4 because the driver is missing, leave the keyboard in the bootloader, install the driver, and re-run the same command.
+      If the switch script (section 2) stops at step 4 because the driver is missing, the keyboard is already in the WCH bootloader from step 3. Leave it there, open Zadig, and choose **Options → List All Devices**. Find the device with USB ID `4348 55E0` (the bootloader has no product string), select **WinUSB**, click **Install Driver**, and re-run the same command.
 
 ## 1. Build QMK
 
