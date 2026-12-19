@@ -26,6 +26,8 @@ Before running the scripts:
         ```
     - **[Zadig](https://zadig.akeo.ie/)**: You can also run Zadig before the keyboard enters the bootloader. Open Zadig and choose **Device → Create New Device**. Enter any name (for example, `WCH ISP Bootloader`) and the USB ID `4348` `55E0`, select **WinUSB**, and click **Install Driver**.
 
+      ![Zadig showing the WCH bootloader name and USB ID with WinUSB selected](wch_isp_zadig_create.png)
+
       If the switch script (section 2) stops at step 4 because the driver is missing, the keyboard is already in the WCH bootloader from step 3. Leave it there, open Zadig, and choose **Options → List All Devices**. Find the device with USB ID `4348 55E0` (the bootloader has no product string), select **WinUSB**, click **Install Driver**, and re-run the same command.
 
 ## 1. Build QMK
