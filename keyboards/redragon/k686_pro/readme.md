@@ -24,7 +24,7 @@ With the mode switch at **OFF**, enter the Sinowealth ISP bootloader (`0603:1020
 ## Keymaps and Lighting
 
 - **Keymaps:** `default` and `via` ([redragon_k686_pro_via.json](keymaps/via/redragon_k686_pro_via.json), ~1050 bytes available for macros). Both keymaps share the same four layers: layers 0 and 1 are the WIN base and Fn layers, and layers 2 and 3 are the MAC base and Fn layers.
-- **Free flash space:** 17.6 KB (`default`, store at `0xEA00–0xEDFF`), 5.4 KB (`via`, store at `0xDE00–0xEDFF`).
+- **Free flash space:** 16.9 KB (`default`, store at `0xEA00–0xEDFF`); 4.8 KB (`via`, store at `0xDE00–0xEDFF`).
 - **Base layer:** 98-key ANSI layout (`LAYOUT_1800_ansi`) and the knob at the top right.
 - **Mode switch:** **OFF** selects wired USB mode, **2.4G** connects to the USB receiver, and **BT** connects to the host on the selected Bluetooth channel (BT1–BT3, advertising as "K686 Eisa Pro BT5.0" for Bluetooth LE and "K686 Eisa Pro BT3.0" for classic Bluetooth). In **2.4G** and **BT** modes, the USB port is used only for charging.
 - **MAC/WIN switch:** At **WIN**, F1–F12 send F1–F12, and Fn+F1–F12 send the functions on the keycaps. At **MAC**, F1–F12 send the Mac functions, Fn+F1–F12 send F1–F12, and Left Win, Left Alt, Right Alt, and Right Ctrl send Option, Command, Right Command, and Right Option. At MAC the keyboard also turns Win Lock off.
@@ -65,8 +65,8 @@ See [Using the Keyboard](../../../readme.md#using-the-keyboard) for VIA setup, b
 Battery monitoring and idle sleep apply only in **2.4G** and **BT** modes on battery power. On USB power, the keyboard stays awake, and the battery level is unavailable because the radio's reading does not reflect the actual charge.
 
 - **Battery level:** Hold **Fn+Del** to show the battery level on the number row, temporarily overriding the key lighting. **Backtick (\`)** represents 0%, **1** is 10%, **2** is 20%, ..., and **0** is 100%, transitioning from red to green. Each key is fully lit when the battery is at or above that key's percentage, and the key after the last fully lit one scales in brightness to show progress toward the next 10%. For example, at 87%, **Backtick (\`)** through **8** are fully lit, **9** is at 70% brightness, and **0** is off. The battery indicator uses the same color scheme, showing the color of the last lit key (**9** in the example above). The keyboard also reports the battery level to the radio so Bluetooth hosts can display it.
-- **Low battery:** Below 30%, key lighting turns off and each key press blinks the battery LED red. If the level stays below 10% for 2 seconds, all LEDs turn off and the keyboard sleeps; pressing a key wakes it for 1.6 seconds before it sleeps again. Normal operation resumes when the battery is above 40% or when USB power is connected.
-- **Idle sleep:** After 3 minutes without a key press or knob turn, the LEDs turn off and the keyboard sleeps. Pressing any key (including the knob) or connecting USB power wakes it; turning the knob does not. Define `K686_IDLE_SLEEP_MS` in a keymap's `config.h` to change the timeout.
+- **Low battery:** Below 30%, key lighting turns off and the battery LED blinks red on each key press. If the battery stays below 10% for 2 seconds, all LEDs turn off and the keyboard goes to sleep; pressing a key only wakes it for 1.6 seconds before it goes back to sleep. Normal operation resumes once the battery reaches 40% or USB power is connected.
+- **Idle sleep:** After 3 minutes without a key press or knob turn, the LEDs turn off and the keyboard goes to sleep. Pressing any key (including the knob) or connecting USB power wakes it; turning the knob does not. To change the timeout, define `WIRELESS_IDLE_SLEEP_MS` in your keymap's `config.h`.
 
 ## Board-Specific Limitations
 

@@ -7,7 +7,7 @@
  * send Win+H and Win+D even while Win Lock is active (redragon_sh68f90.c). */
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [0] = LAYOUT_1800_ansi(
-        KC_ESC,  KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  KC_DEL,  KC_INS,  KC_PGUP, KC_PGDN, K686_KNPR,
+        KC_ESC,  KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  KC_DEL,  KC_INS,  KC_PGUP, KC_PGDN, K686_PRO_KNPR,
         KC_GRV,  KC_1,    KC_2,    KC_3,    KC_4,    KC_5,    KC_6,    KC_7,    KC_8,    KC_9,    KC_0,    KC_MINS, KC_EQL,  KC_BSPC, KC_NUM,  KC_PSLS, KC_PAST, KC_PMNS,
         KC_TAB,  KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,    KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,    KC_LBRC, KC_RBRC, KC_BSLS, KC_P7,   KC_P8,   KC_P9,   KC_PPLS,
         KC_CAPS, KC_A,    KC_S,    KC_D,    KC_F,    KC_G,    KC_H,    KC_J,    KC_K,    KC_L,    KC_SCLN, KC_QUOT, KC_ENT,  KC_P4,   KC_P5,   KC_P6,
@@ -23,8 +23,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
      * Lighting (Shift reverses): Ins mode, PgUp hue, PgDn saturation, Up and Down brightness, Right and Left speed,
      * Backspace on/off. */
     [1] = LAYOUT_1800_ansi(
-        QK_BOOT, KC_BRID, KC_BRIU, K686_ATAB, LGUI(KC_H), LGUI(KC_D), KC_WSCH, KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, K686_BATT, RD_KMODE, RD_KHUE, RD_KSAT, K686_KNMD,
-        _______, K686_BT1, K686_BT2, K686_BT3, K686_24G, _______, _______, _______, _______, _______, _______, _______, _______, RD_KTOGC, _______, _______, _______, _______,
+        QK_BOOT, KC_BRID, KC_BRIU, RD_ATAB, LGUI(KC_H), LGUI(KC_D), KC_WSCH, KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, RD_BATT, RD_KMODE, RD_KHUE, RD_KSAT, K686_PRO_KNMD,
+        _______, RD_BT1, RD_BT2, RD_BT3, RD_24G, _______, _______, _______, _______, _______, _______, _______, _______, RD_KTOGC, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, KC_HOME, KC_END,  KC_SCRL, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, KC_PSCR, KC_PAUS, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RD_KVAL, _______, _______, _______, _______,
@@ -34,7 +34,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
      * Voice Command, F11, GUI+Space, media keys, and volume. Left Win, Left Alt, Right Alt, and Right Ctrl send Left
      * Alt, Left GUI, Right GUI, and Right Alt. */
     [2] = LAYOUT_1800_ansi(
-        KC_ESC,  KC_BRID, KC_BRIU, LCTL(KC_UP), K686_VCMD, KC_F11, LGUI(KC_SPC), KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, KC_DEL, KC_INS, KC_PGUP, KC_PGDN, K686_KNPR,
+        KC_ESC,  KC_BRID, KC_BRIU, LCTL(KC_UP), RD_VCMD, KC_F11, LGUI(KC_SPC), KC_MPRV, KC_MPLY, KC_MNXT, KC_MUTE, KC_VOLD, KC_VOLU, KC_DEL, KC_INS, KC_PGUP, KC_PGDN, K686_PRO_KNPR,
         KC_GRV,  KC_1,    KC_2,    KC_3,    KC_4,    KC_5,    KC_6,    KC_7,    KC_8,    KC_9,    KC_0,    KC_MINS, KC_EQL,  KC_BSPC, KC_NUM,  KC_PSLS, KC_PAST, KC_PMNS,
         KC_TAB,  KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,    KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,    KC_LBRC, KC_RBRC, KC_BSLS, KC_P7,   KC_P8,   KC_P9,   KC_PPLS,
         KC_CAPS, KC_A,    KC_S,    KC_D,    KC_F,    KC_G,    KC_H,    KC_J,    KC_K,    KC_L,    KC_SCLN, KC_QUOT, KC_ENT,  KC_P4,   KC_P5,   KC_P6,
@@ -43,8 +43,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ),
     /* MAC Fn layer: layer 1 with F1-F12 on Fn+F1-F12 and without Win Lock */
     [3] = LAYOUT_1800_ansi(
-        QK_BOOT, KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  K686_BATT, RD_KMODE, RD_KHUE, RD_KSAT, K686_KNMD,
-        _______, K686_BT1, K686_BT2, K686_BT3, K686_24G, _______, _______, _______, _______, _______, _______, _______, _______, RD_KTOGC, _______, _______, _______, _______,
+        QK_BOOT, KC_F1,   KC_F2,   KC_F3,   KC_F4,   KC_F5,   KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10,  KC_F11,  KC_F12,  RD_BATT, RD_KMODE, RD_KHUE, RD_KSAT, K686_PRO_KNMD,
+        _______, RD_BT1, RD_BT2, RD_BT3, RD_24G, _______, _______, _______, _______, _______, _______, _______, _______, RD_KTOGC, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, KC_HOME, KC_END,  KC_SCRL, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, KC_PSCR, KC_PAUS, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, _______, RD_KVAL, _______, _______, _______, _______,
@@ -54,9 +54,9 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 #ifdef ENCODER_MAP_ENABLE
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
-    [0] = { ENCODER_CCW_CW(K686_KNDN, K686_KNUP) }, // volume or key LED brightness (K686_KNMD)
+    [0] = { ENCODER_CCW_CW(K686_PRO_KNDN, K686_PRO_KNUP) }, // volume or key LED brightness (K686_PRO_KNMD)
     [1] = { ENCODER_CCW_CW(_______, _______) },
-    [2] = { ENCODER_CCW_CW(K686_KNDN, K686_KNUP) },
+    [2] = { ENCODER_CCW_CW(K686_PRO_KNDN, K686_PRO_KNUP) },
     [3] = { ENCODER_CCW_CW(_______, _______) },
 };
 #endif

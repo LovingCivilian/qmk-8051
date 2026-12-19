@@ -53,6 +53,41 @@
       "shortName": "KTgC"
     },
     {
+      "name": "Alt+Tab",
+      "title": "Alt+Tab: Alt held until the layer turns off, or 840 ms after the last release on the base layer",
+      "shortName": "ATab"
+    },
+    {
+      "name": "Voice Command",
+      "title": "Consumer usage Voice Command (0xCF)",
+      "shortName": "VCmd"
+    },
+    {
+      "name": "BT1",
+      "title": "In BT mode: select BT channel 1 (hold 3 s: pair)",
+      "shortName": "BT1"
+    },
+    {
+      "name": "BT2",
+      "title": "In BT mode: select BT channel 2 (hold 3 s: pair)",
+      "shortName": "BT2"
+    },
+    {
+      "name": "BT3",
+      "title": "In BT mode: select BT channel 3 (hold 3 s: pair)",
+      "shortName": "BT3"
+    },
+    {
+      "name": "2.4G",
+      "title": "In 2.4G mode: connect (hold 3 s: pair a receiver)",
+      "shortName": "2.4G"
+    },
+    {
+      "name": "Battery level",
+      "title": "In 2.4G and BT modes: show the battery level on the number row while held",
+      "shortName": "Batt"
+    },
+    {
       "name": "Knob mode",
       "title": "Knob mode: volume or key LED brightness",
       "shortName": "KnMd"
@@ -71,41 +106,6 @@
       "name": "Knob press",
       "title": "Mute, or key LEDs on/off (knob mode)",
       "shortName": "KnPr"
-    },
-    {
-      "name": "Voice Command",
-      "title": "Consumer usage Voice Command (0xCF)",
-      "shortName": "VCmd"
-    },
-    {
-      "name": "BT channel 1",
-      "title": "At BT: select BT channel 1 (hold 3 s: pair)",
-      "shortName": "BT1"
-    },
-    {
-      "name": "BT channel 2",
-      "title": "At BT: select BT channel 2 (hold 3 s: pair)",
-      "shortName": "BT2"
-    },
-    {
-      "name": "BT channel 3",
-      "title": "At BT: select BT channel 3 (hold 3 s: pair)",
-      "shortName": "BT3"
-    },
-    {
-      "name": "2.4G",
-      "title": "At 2.4G: connect (hold 3 s: pair a receiver)",
-      "shortName": "2.4G"
-    },
-    {
-      "name": "Battery level",
-      "title": "At 2.4G and BT on battery: show the battery percent on the number row while held",
-      "shortName": "Batt"
-    },
-    {
-      "name": "Alt+Tab",
-      "title": "Alt+Tab: Alt held until the layer turns off, or 840 ms after the last release on the base layer",
-      "shortName": "ATab"
     }
   ],
   "layouts": {

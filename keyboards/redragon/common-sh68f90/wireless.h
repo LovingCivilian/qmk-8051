@@ -17,8 +17,8 @@ enum { WIRELESS_LINK_NONE, WIRELESS_LINK_PAIRING, WIRELESS_LINK_CONNECTING, WIRE
 #define WIRELESS_NO_PERCENT 0xFF
 
 /*
- * Link driver interface. Implemented by the board's link driver (bk3632.c) and called by this module (or directly by
- * the K686 Pro code). The BK3632 driver does not call back into this module.
+ * Link driver interface: implemented by the board's link driver (bk3632.c) and called by this module. The BK3632 driver
+ * never calls back into this module.
  */
 
 /* Host driver used in 2.4G and BT modes */
@@ -31,7 +31,7 @@ extern __xdata uint8_t wireless_link_percent;
  * (wraps at 256) */
 extern __xdata uint8_t wireless_link_reading;
 extern __xdata uint8_t wireless_link_readings;
-/* Set by the link driver on any frame that resets the idle timer; cleared by this module (or the K686 Pro code) */
+/* Set by the link driver on any frame that resets the idle timer; cleared by this module */
 extern __xdata bool wireless_link_activity;
 
 /* Initializes the link at startup in the OFF state. */

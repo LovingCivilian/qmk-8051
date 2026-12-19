@@ -24,17 +24,32 @@
 #define LED_FX_COLUMNS MATRIX_ROWS
 #define LED_FX_ROWS 6
 #define LED_FX_SKIP_ENABLE
-/* k686_pro.c overrides key colors to show the battery percentage and turns off key lighting when the battery is low
- * (led_fx_color()). */
-#define LED_FX_COLOR_HOOK
-/* The LEDs are lit while USB is configured and not suspended, and while the 3-position switch is at 2.4G or BT (P0.7 or
- * P0.6 low), where they are lit without USB. */
-#define LED_PWM_LIT ((usb_configured && !usb_suspended) || (P0 & 0xC0) != 0xC0)
-
-/* EEPROM data block layout: LED_FX_SAVE_SIZE bytes for lighting settings (led_fx.h), followed by REDRAGON_KB_SETTINGS
- * bytes for knob mode and BT channel (k686_pro.c). */
-#define REDRAGON_KB_SETTINGS 2
+/* EEPROM data block layout: lighting settings (LED_FX_SAVE_SIZE bytes; see led_fx.h), BT channel (wireless.h), and knob
+ * mode (REDRAGON_KB_SETTINGS bytes; see k686_pro.c). */
+#define REDRAGON_KB_SETTINGS 1
 #define EECONFIG_KB_DATA_SIZE 8
+
+/* Wireless module (wireless.h): the 3-position switch connects P0.7 (2.4G) or P0.6 (BT) to GND, P4.4 is high on USB
+ * power, and P7.7 is low while charging. In led_fx_color(), it overrides key colors to show battery level and turns off
+ * key lighting when the battery is low. */
+#define REDRAGON_WIRELESS
+#define WIRELESS_MODE_24G_PIN PORT0_7
+#define WIRELESS_MODE_BT_PIN PORT0_6
+#define WIRELESS_USB_POWER_PIN PORT4_4
+#define WIRELESS_CHARGE_PIN PORT7_7
+#define LED_FX_COLOR_HOOK
+#define BK3632_NAME_BT5 "K686 Eisa Pro BT5.0"
+#define BK3632_NAME_BT3 "K686 Eisa Pro BT3.0"
+/* Keep LEDs lit while USB is configured and not suspended, or in 2.4G/BT mode (where USB is stopped) unless the battery
+ * is critical (wireless_lit). */
+#ifndef __ASSEMBLER__
+extern __xdata unsigned char wireless_lit;
+#endif
+#define LED_PWM_LIT ((usb_configured && !usb_suspended) || wireless_lit)
+
+/* Enable RD_ATAB (Fn+F3) and RD_VCMD (MAC base layer F4); see redragon_sh68f90.h. */
+#define REDRAGON_ALT_TAB_KEY
+#define REDRAGON_VOICE_KEY
 
 /* Knob (encoder in keyboard.json): one step per detent, which is 4 transitions of P0.3 and P4.1. QMK counts a step
  * that P0.3 (pin_a) starts as clockwise, and the stock firmware sends Volume Up for it. 10 ms between the press and the
@@ -45,10 +60,6 @@
  * position cannot wake it from power-down. Key presses wake it if the host enabled remote wake-up (k686_pro.c). */
 #define SH68F90_SUSPEND_SLEEP
 #define SH68F90_SUSPEND_POLL_MS 10
-
-/* BT names (bk3632.h) */
-#define BK3632_NAME_BT5 "K686 Eisa Pro BT5.0"
-#define BK3632_NAME_BT3 "K686 Eisa Pro BT3.0"
 
 /* The NKRO report has a 14-byte key bitmap (usages 0x00-0x6F) so that it fits a 16-byte packet of the shared
  * endpoint. The keymap has no keycode above 0x6F. */
