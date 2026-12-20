@@ -30,7 +30,7 @@ wch_isp.py flash writes the next image. To return to the Evision bootloader and 
 wch_isp.py.
 
 Supports Linux and Windows using only the Python standard library. On Windows, the WCH bootloader requires the WinUSB
-driver (see docs/wch_isp_bootloader.md).
+driver, or libusb-win32 where WinUSB cannot start it (see docs/wch_isp_bootloader.md).
 """
 import argparse
 import glob

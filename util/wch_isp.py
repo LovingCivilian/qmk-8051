@@ -42,7 +42,8 @@ The script refuses to run if multiple 4348:55e0 devices are connected.
 
 Supports Linux and Windows using only the Python standard library. On Linux, it accesses the bootloader via usbfs
 (install util/udev/70-wch-isp.rules). On Windows, it uses WinUSB, which must be installed once for 4348:55e0 using Zadig
-or qmk_driver_installer with util/drivers.txt (see docs/wch_isp_bootloader.md).
+or qmk_driver_installer with util/drivers.txt (see docs/wch_isp_bootloader.md). If WinUSB cannot start the bootloader
+(problem code 10), install libusb-win32 with Zadig instead; the script then uses libusb0.dll.
 """
 import argparse
 import ctypes
@@ -245,7 +246,7 @@ def close_device(fd):
     os.close(fd)
 
 
-# --- Windows: the same functions on cfgmgr32 and winusb.dll ---------------------------------------------------
+# --- Windows: the same functions on cfgmgr32 and winusb.dll (or libusb0.dll) ----------------------------------
 if sys.platform == "win32":
     _spec = importlib.util.spec_from_file_location(
         "usb_win", os.path.join(os.path.dirname(os.path.abspath(__file__)), "usb_win.py"))
@@ -256,7 +257,7 @@ if sys.platform == "win32":
 
 
 class Isp:
-    """Communicates with interface 0 of the 4348:55e0 bootloader (via usbfs on Linux, WinUSB on Windows).
+    """Communicates with interface 0 of the 4348:55e0 bootloader (via usbfs on Linux, WinUSB or libusb0 on Windows).
 
     A request is the command byte, the payload length as 16 bits little-endian, and the payload. A reply is the
     command byte, one byte without meaning, the length as 16 bits, a status byte, and data. Requests go to bulk
