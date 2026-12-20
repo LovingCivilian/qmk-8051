@@ -6,7 +6,7 @@ CH555-family microcontrollers (Evision VS11K28A and VS11K33A) come with a factor
 
 Before your first flash, keep a few things in mind:
 
-- **Linux and Windows only:** macOS is not supported. On Windows, the WCH bootloader is not a HID device, so `util/wch_isp.py` and `util/evision_wch_switch.py` require a one-time WinUSB driver installation with administrator privileges (see below).
+- **Linux and Windows only:** macOS is not supported. On Windows, the WCH bootloader is not a HID device, so `util/wch_isp.py` and `util/evision_wch_switch.py` require a one-time driver installation (WinUSB, or libusb-win32 if WinUSB fails) with administrator privileges (see below).
 - **Overwrites the stock Evision bootloader:** Flashing an image linked at `0x0000` erases the Evision bootloader at `0x0000–0x27FF`. Restoring the stock bootloader and firmware requires the full 64 KB flash dump saved before switching.
 - **K580RGB requires a USB replug on every flash:** On its VS11K33A chip, the WCH bootloader can't read flash back for verification after a software jump. Because of this, `util/wch_isp.py` erases the flash, prompts you to unplug and reconnect the keyboard so it boots straight into the bootloader, and then writes and verifies the image. The K556RGB and K582RGB flash in a single session without replugging.
 - **Tested hardware:** Switching to the WCH bootloader and restoring stock firmware have been tested on the K556RGB, K580RGB, and K582RGB.
@@ -29,6 +29,8 @@ Before running the scripts:
       ![Zadig showing the WCH bootloader name and USB ID with WinUSB selected](wch_isp_zadig_create.png)
 
       If the switch script (section 2) stops at step 4 because the driver is missing, the keyboard is already in the WCH bootloader from step 3. Leave it there, open Zadig, and choose **Options → List All Devices**. Find the device with USB ID `4348 55E0` (the bootloader has no product string), select **WinUSB**, click **Install Driver**, and re-run the same command.
+
+    - **If WinUSB fails with Code 10:** On some systems, Device Manager shows the WCH bootloader with "This device cannot start. (Code 10)" after WinUSB is installed. When WinUSB starts a device, it sends a `GET_STATUS` request before `SET_CONFIGURATION`; the bootloader rejects `GET_STATUS` and then fails `SET_CONFIGURATION` too. Use the **libusb-win32** driver instead, which does not send `GET_STATUS`: with the keyboard in the WCH bootloader, open Zadig, choose **Options → List All Devices**, select the device with USB ID `4348 55E0`, select **libusb-win32**, and click **Replace Driver**. The scripts detect the driver and use `libusb0.dll`, which Zadig installs with it.
 
 ## 1. Build QMK
 

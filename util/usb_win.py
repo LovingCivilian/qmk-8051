@@ -4,8 +4,15 @@ interface. On Windows, wch_isp.py loads this module in place of its Linux sysfs/
 values). Device enumeration uses cfgmgr32 and bulk transfers use winusb.dll, both via standard-library ctypes. Bulk
 transfers require the WinUSB driver, which can be installed with Zadig or with qmk_driver_installer and
 util/drivers.txt.
+
+A device that uses the libusb-win32 driver (service libusb0, installed with Zadig) is opened through libusb0.dll
+instead. Some WCH bootloaders cannot be started by WinUSB (problem code 10): while starting a device, KMDF sends
+GET_STATUS and then SET_CONFIGURATION. The bootloader stalls GET_STATUS, and the CH555 keeps answering STALL on EP0
+until its firmware has decoded the next SETUP (see tmk_core/protocol/ch555/usb_device.c). The bootloader polls and
+does not set bUX_INT_BUSY, so the host can read the status stage of SET_CONFIGURATION before the bootloader decodes
+the request, and gets that STALL. libusb-win32 sends no GET_STATUS when it starts a device.
 """
-import re, time, errno, uuid
+import os, re, time, errno, uuid
 
 try:
     import ctypes
@@ -21,7 +28,7 @@ CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT = 0x001, 0x100
 CM_LOCATE_DEVNODE_NORMAL = 0
 CM_GET_DEVICE_INTERFACE_LIST_PRESENT = 0
 CM_DRP_HARDWAREID, CM_DRP_SERVICE, CM_DRP_LOCATION_INFORMATION, CM_DRP_LOCATION_PATHS = 0x02, 0x05, 0x0E, 0x24
-DN_HAS_PROBLEM = 0x400
+DN_STARTED, DN_HAS_PROBLEM = 0x008, 0x400
 GUID_DEVINTERFACE_USB_DEVICE = "a5dcbf10-6530-11d2-901f-00c04fb951ed"
 GENERIC_READ_WRITE = 0xC0000000
 FILE_SHARE_READ_WRITE = 3
@@ -31,7 +38,10 @@ PIPE_TRANSFER_TIMEOUT = 0x03
 USB_CONFIGURATION_DESCRIPTOR_TYPE, USB_INTERFACE_DESCRIPTOR_TYPE, USB_ENDPOINT_DESCRIPTOR_TYPE = 2, 4, 5
 ERROR_SEM_TIMEOUT = 121
 INSTALL_HINT = ("Install the WinUSB driver using Zadig, or qmk_driver_installer with util/drivers.txt (see "
-                "docs/wch_isp_bootloader.md)")
+                "docs/wch_isp_bootloader.md). If WinUSB fails to start the device (problem code 10), install "
+                "libusb-win32 with Zadig instead")
+LIBUSB0_SERVICE = "libusb0"
+LIBUSB0_ETIMEDOUT = 116                     # libusb0.dll returns -116 when a transfer times out
 
 if CTYPES_ERROR is None:
     class GUID(ctypes.Structure):
@@ -67,6 +77,49 @@ if CTYPES_ERROR is None:
                       W.HANDLE)
     CloseHandle = _fn(_kernel, "CloseHandle", W.BOOL, W.HANDLE)
     INVALID_HANDLE = W.HANDLE(-1).value
+
+    # libusb0.dll (libusb-win32 0.1 API, lusb0_usb.h): every structure is byte-packed (pshpack1.h)
+    _UB, _US, _I = ctypes.c_ubyte, ctypes.c_ushort, ctypes.c_int
+
+    class _Packed(ctypes.Structure):
+        _pack_ = 1
+
+    class Lu0EndpointDesc(_Packed):
+        _fields_ = [("bLength", _UB), ("bDescriptorType", _UB), ("bEndpointAddress", _UB), ("bmAttributes", _UB),
+                    ("wMaxPacketSize", _US), ("bInterval", _UB), ("bRefresh", _UB), ("bSynchAddress", _UB),
+                    ("extra", _VP), ("extralen", _I)]
+
+    class Lu0InterfaceDesc(_Packed):
+        _fields_ = [("bLength", _UB), ("bDescriptorType", _UB), ("bInterfaceNumber", _UB),
+                    ("bAlternateSetting", _UB), ("bNumEndpoints", _UB), ("bInterfaceClass", _UB),
+                    ("bInterfaceSubClass", _UB), ("bInterfaceProtocol", _UB), ("iInterface", _UB),
+                    ("endpoint", _P(Lu0EndpointDesc)), ("extra", _VP), ("extralen", _I)]
+
+    class Lu0Interface(_Packed):
+        _fields_ = [("altsetting", _P(Lu0InterfaceDesc)), ("num_altsetting", _I)]
+
+    class Lu0ConfigDesc(_Packed):
+        _fields_ = [("bLength", _UB), ("bDescriptorType", _UB), ("wTotalLength", _US), ("bNumInterfaces", _UB),
+                    ("bConfigurationValue", _UB), ("iConfiguration", _UB), ("bmAttributes", _UB),
+                    ("MaxPower", _UB), ("interface", _P(Lu0Interface)), ("extra", _VP), ("extralen", _I)]
+
+    class Lu0DeviceDesc(_Packed):
+        _fields_ = [("bLength", _UB), ("bDescriptorType", _UB), ("bcdUSB", _US), ("bDeviceClass", _UB),
+                    ("bDeviceSubClass", _UB), ("bDeviceProtocol", _UB), ("bMaxPacketSize0", _UB),
+                    ("idVendor", _US), ("idProduct", _US), ("bcdDevice", _US), ("iManufacturer", _UB),
+                    ("iProduct", _UB), ("iSerialNumber", _UB), ("bNumConfigurations", _UB)]
+
+    class Lu0Device(_Packed):
+        pass
+
+    class Lu0Bus(_Packed):
+        pass
+
+    Lu0Device._fields_ = [("next", _P(Lu0Device)), ("prev", _P(Lu0Device)), ("filename", ctypes.c_char * 512),
+                          ("bus", _P(Lu0Bus)), ("descriptor", Lu0DeviceDesc), ("config", _P(Lu0ConfigDesc)),
+                          ("dev", _VP), ("devnum", _UB), ("num_children", _UB), ("children", _VP)]
+    Lu0Bus._fields_ = [("next", _P(Lu0Bus)), ("prev", _P(Lu0Bus)), ("dirname", ctypes.c_char * 512),
+                       ("devices", _P(Lu0Device)), ("location", ctypes.c_ulong), ("root_dev", _P(Lu0Device))]
 
 def _need_ctypes():
     if CTYPES_ERROR is not None:
@@ -164,9 +217,14 @@ def _device_paths(inst):
 
 def _no_winusb(devinst, inst, service):
     """Build an error message explaining why the device cannot be opened with WinUSB."""
+    status, problem = W.ULONG(), W.ULONG()
+    if service.lower() == LIBUSB0_SERVICE:
+        status, problem = _devnode_status(devinst)
+        if status & DN_HAS_PROBLEM:
+            return "%s: the libusb0 driver failed to start the device (problem code %d)" % (inst, problem)
+        return "%s uses the libusb0 driver, but libusb0.dll does not list it" % inst
     if service:
         return "%s uses the %s driver instead of WinUSB. %s" % (inst, service, INSTALL_HINT)
-    status, problem = W.ULONG(), W.ULONG()
     if CM_Get_DevNode_Status(ctypes.byref(status), ctypes.byref(problem), devinst, 0) == CR_SUCCESS and \
             status.value & DN_HAS_PROBLEM:
         return "%s has no driver installed (problem code %d). %s" % (inst, problem.value, INSTALL_HINT)
@@ -191,8 +249,9 @@ class Device:
         self.h, self.usb, self.timeouts = h, usb, {}
 
 def open_device(inst):
-    """Open interface 0 of the device with instance ID inst and return (Device, bulk_in_ep, "WinUSB"). Raises
-    OSError if the device disconnects, is not using WinUSB, or does not expose exactly one bulk IN endpoint."""
+    """Open interface 0 of the device with instance ID inst and return (Device, bulk_in_ep, "WinUSB"), or
+    (Libusb0Device, bulk_in_ep, "libusb0") if the device uses libusb-win32. Raises OSError if the device disconnects,
+    uses neither driver, or does not expose exactly one bulk IN endpoint."""
     _need_ctypes()
     deadline = time.monotonic() + DRIVER_TIMEOUT
     while True:
@@ -200,6 +259,13 @@ def open_device(inst):
         if devinst is None:
             raise OSError("%s is no longer connected" % inst)
         service = (_devnode_strings(devinst, CM_DRP_SERVICE) or [""])[0]
+        if service.lower() == LIBUSB0_SERVICE:
+            status, _ = _devnode_status(devinst)
+            # The device appears before the driver has started it, and libusb0.dll lists it only after the start.
+            if status & DN_STARTED and not status & DN_HAS_PROBLEM:
+                opened = _open_libusb0(inst)
+                if opened is not None:
+                    return opened
         paths = _device_paths(inst) if service.lower() == "winusb" else []
         if paths:
             break
@@ -228,12 +294,18 @@ def open_device(inst):
     return dev, eps[0], "WinUSB"
 
 def close_device(dev):
+    if isinstance(dev, Libusb0Device):
+        _lu0.usb_release_interface(dev.h, 0)
+        _lu0.usb_close(dev.h)
+        return
     WinUsb_Free(dev.usb)
     CloseHandle(dev.h)
 
 def bulk(dev, ep, data=None, length=64, timeout=2000):
     """Write data to bulk endpoint ep, or read up to length bytes when data is None, with a timeout in ms. Returns
     the bytes transferred, or raises TimeoutError(errno.ETIMEDOUT, ...) on timeout."""
+    if isinstance(dev, Libusb0Device):
+        return _bulk_libusb0(dev, ep, data, length, timeout)
     if dev.timeouts.get(ep) != timeout:
         t = W.ULONG(timeout)
         if not WinUsb_SetPipePolicy(dev.usb, ep, PIPE_TRANSFER_TIMEOUT, ctypes.sizeof(t), ctypes.byref(t)):
@@ -252,3 +324,104 @@ def bulk(dev, ep, data=None, length=64, timeout=2000):
             raise TimeoutError(errno.ETIMEDOUT, "bulk transfer on endpoint 0x%02x timed out" % ep)
         raise ctypes.WinError(err)
     return buf.raw[:n.value]
+
+# --- libusb-win32 (libusb0.dll) -------------------------------------------------------------------------------
+_lu0 = None
+
+def _devnode_status(devinst):
+    """Return (status flags, problem code) of a device node, or (0, 0) if Windows does not report them."""
+    status, problem = W.ULONG(), W.ULONG()
+    if CM_Get_DevNode_Status(ctypes.byref(status), ctypes.byref(problem), devinst, 0) != CR_SUCCESS:
+        return 0, 0
+    return status.value, problem.value
+
+def _load_libusb0():
+    """Load libusb0.dll from System32, where Zadig's libusb-win32 driver package installs it."""
+    global _lu0
+    if _lu0 is not None:
+        return _lu0
+    path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "libusb0.dll")
+    try:
+        dll = ctypes.CDLL(path)
+    except OSError as e:
+        raise OSError("the device uses the libusb0 driver, but %s cannot be loaded (%s). Install libusb-win32 "
+                      "with Zadig again." % (path, e))
+    for name, restype, argtypes in (
+            ("usb_init", None, ()), ("usb_find_busses", _I, ()), ("usb_find_devices", _I, ()),
+            ("usb_get_busses", _P(Lu0Bus), ()), ("usb_open", _VP, (_P(Lu0Device),)), ("usb_close", _I, (_VP,)),
+            ("usb_set_configuration", _I, (_VP, _I)), ("usb_claim_interface", _I, (_VP, _I)),
+            ("usb_release_interface", _I, (_VP, _I)), ("usb_bulk_write", _I, (_VP, _I, _VP, _I, _I)),
+            ("usb_bulk_read", _I, (_VP, _I, _VP, _I, _I)), ("usb_strerror", ctypes.c_char_p, ())):
+        f = getattr(dll, name)
+        f.restype, f.argtypes = restype, argtypes
+    dll.usb_init()
+    _lu0 = dll
+    return dll
+
+def _lu0_error(what, r):
+    msg = (_lu0.usb_strerror() or b"").decode("ascii", "replace")
+    return OSError(-r if r < 0 else errno.EIO, "libusb0 %s failed (%d): %s" % (what, r, msg))
+
+class Libusb0Device:
+    """An open libusb0 device: the usb_dev_handle, with interface 0 claimed."""
+    def __init__(self, h):
+        self.h = h
+
+def _open_libusb0(inst):
+    """Open interface 0 of the device with instance ID inst through libusb0.dll and return (Libusb0Device,
+    bulk_in_ep, "libusb0"), or None if libusb0.dll does not list the device yet. libusb0.dll does not know instance
+    IDs, so the device is found by its VID:PID, which must be unique among the devices that use libusb0."""
+    m = re.match(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\", inst, re.I)
+    vid, pid = int(m.group(1), 16), int(m.group(2), 16)
+    lu0 = _load_libusb0()
+    lu0.usb_find_busses()
+    lu0.usb_find_devices()
+    found = []
+    bus = lu0.usb_get_busses()
+    while bus:
+        dev = bus.contents.devices
+        while dev:
+            d = dev.contents.descriptor
+            if (d.idVendor, d.idProduct) == (vid, pid):
+                found.append(dev)
+            dev = dev.contents.next
+        bus = bus.contents.next
+    if not found:
+        return None
+    if len(found) > 1:
+        raise OSError("libusb0 lists %d devices with USB ID %04x:%04x; expected 1" % (len(found), vid, pid))
+    dev = found[0]
+    eps = []
+    cfg = dev.contents.config
+    if cfg and cfg[0].bNumInterfaces and cfg[0].interface and cfg[0].interface[0].num_altsetting:
+        alt = cfg[0].interface[0].altsetting[0]
+        eps = [alt.endpoint[i].bEndpointAddress for i in range(alt.bNumEndpoints)
+               if alt.endpoint[i].bEndpointAddress & 0x80 and alt.endpoint[i].bmAttributes & 3 == 2]
+    if len(eps) != 1:
+        raise OSError("expected one bulk IN endpoint on interface 0 of %s, found %s" % (inst, eps))
+    h = lu0.usb_open(dev)
+    if not h:
+        raise _lu0_error("usb_open", -errno.EIO)
+    # libusb0 sets the first configuration when it starts the device. If that failed, this sends it again;
+    # otherwise the driver answers without a USB request.
+    r = lu0.usb_set_configuration(h, cfg[0].bConfigurationValue)
+    if r >= 0:
+        r = lu0.usb_claim_interface(h, 0)
+    if r < 0:
+        err = _lu0_error("usb_set_configuration/usb_claim_interface", r)
+        lu0.usb_close(h)
+        raise err
+    return Libusb0Device(h), eps[0], "libusb0"
+
+def _bulk_libusb0(dev, ep, data, length, timeout):
+    if data is not None:
+        buf = ctypes.create_string_buffer(bytes(data), len(data))
+        r = _lu0.usb_bulk_write(dev.h, ep, buf, len(data), timeout)
+    else:
+        buf = ctypes.create_string_buffer(length)
+        r = _lu0.usb_bulk_read(dev.h, ep, buf, length, timeout)
+    if r == -LIBUSB0_ETIMEDOUT:
+        raise TimeoutError(errno.ETIMEDOUT, "bulk transfer on endpoint 0x%02x timed out" % ep)
+    if r < 0:
+        raise _lu0_error("bulk transfer on endpoint 0x%02x" % ep, r)
+    return buf.raw[:r]
