@@ -17,4 +17,4 @@ winusb,ATmega32U4,03EB,2FF4,5f9726fd-f9de-487a-9fbd-8b3524a7a56a
 winusb,AT90USB64,03EB,2FF9,c6a708ad-e97d-43cd-b04a-3180d737a71b
 winusb,AT90USB162,03EB,2FFA,ef8546f0-ef09-4e7c-8fc2-ffbae1dcd84a
 winusb,AT90USB128,03EB,2FFB,fd217df3-59d0-440a-a8f3-4c0c8c84daa3
-winusb,WCH ISP Bootloader,4348,55E0,cfdfaae5-8eb9-4c94-92cc-de91555a6a5a
+libusb,WCH ISP Bootloader,4348,55E0,cfdfaae5-8eb9-4c94-92cc-de91555a6a5a
