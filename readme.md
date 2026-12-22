@@ -163,7 +163,7 @@ qmk flash -kb redragon/k580 -km default
 
 Once the build finishes, `qmk flash` waits for the WCH bootloader. Put the keyboard into bootloader mode by pressing **Fn+Esc**, or by holding **Esc** while plugging it in (**Ctrl-C** cancels). Before touching flash, the tool validates the image; it then erases and writes `0x0000–0xEFFF`, verifies the write, and waits for the keyboard to reconnect over USB with the image's USB ID.
 
-If a flash gets interrupted, the keyboard boots straight into the WCH bootloader every time you plug it in until a flash succeeds, so just run the command again. On some keyboards, the tool asks you to unplug and reconnect the keyboard so the bootloader can verify the write. This has been observed on a K580 and K552.
+If a flash gets interrupted, the keyboard boots straight into the WCH bootloader every time you plug it in until a flash succeeds, so just run the command again. On some keyboards (observed on a K580 and K552), the bootloader cannot verify the write, so the tool adds a small checker program that does; if that fails, it asks you to unplug and reconnect the keyboard.
 
 If you are not using the QMK CLI (for example, flashing from PowerShell on Windows or after a Docker build), enter the WCH bootloader and run:
 
