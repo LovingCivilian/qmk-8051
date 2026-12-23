@@ -31,11 +31,12 @@ other than the bootloader if none are found there. Pass --expect VID:PID to wait
 
 On some chips, the bootloader cannot read flash after a call from the firmware, so it cannot verify. The reply to
 IDENTIFY signals this limitation. In these cases, the script writes the image without its first page, together with a
-small checker (wch_isp_checker.bin) in unused flash at 0xEEC0-0xEFFF, and resets the chip. The checker computes the
-CRC-32 of 0x0040-0xEFFF, writes the first page only if the CRC is correct, and starts the firmware. Otherwise the
-bootloader comes back. If the image leaves no room for the checker, the checker does not start, or --replug is given,
-the script erases the flash, asks you to unplug the keyboard and plug it in again, and then writes and verifies in the
-session that follows the power-up.
+small checker (wch_isp_checker.bin) in unused flash at 0xEE80-0xEFFF and a temporary first page that leads to it, and
+resets the chip. The checker computes the CRC-32 of 0x0040-0xEFFF. Only if the CRC is correct, it writes the first page
+of the image, erases itself and starts the firmware, so the flash holds the same bytes as after a normal flash.
+Otherwise the bootloader comes back. If the image leaves no room for the checker, the checker does not start, or
+--replug is given, the script erases the flash, asks you to unplug the keyboard and plug it in again, and then writes
+and verifies in the session that follows the power-up.
 
 The script refuses an image if: 1) it does not start with a jump, 2) it has an interrupt vector that is neither an
 LJMP into the image nor RETI, or 3) it has no clr P1.5, lcall 0xF400 sequence. --force flashes such an image anyway.
@@ -80,9 +81,11 @@ VECTORS = range(0x0003, 0x005c, 8)       # the CH555's interrupt vectors
 LJMP, AJMP_MASK, AJMP, SJMP, RETI = 0x02, 0x1f, 0x01, 0x80, 0x32
 ISP_CALL = bytes.fromhex("c29512f400")   # clr P1.5; lcall 0xF400: the bootloader stays in USB mode only with P1.5 low
 CHECKER = "wch_isp_checker.bin"          # first-boot checker; source: wch_isp_checker/checker.asm
-CHECKER_ADDR = 0xeec0                    # page-aligned; the flash from here to 0xEFFF must be unused by the image
+CHECKER_ADDR = 0xee80                    # page-aligned; the flash from here to 0xEFFF must be unused by the image
 CHECKER_PAGE0 = 0xefbc                   # copy of the first page, then the CRC-32 of 0x0040-0xEFFB
-CHECKER_JUMP = 0x0040                    # three bytes between the interrupt vectors 0x003B and 0x0043
+CHECKER_JUMP = 0x0002                    # in the temporary first page, after the 00 00 that starts the bootloader
+CHECKER_ERROR, CHECKER_DONE = 0xce, 0xcd # the result of the checker, in byte 6 of the first READ_CONFIG reply after it
+CHECKER_TRIES = 6                        # resets, if the bootloader comes back without an error of the checker
 BOOT_LOAD = 0x20                         # bBOOT_LOAD in config byte 4 of the READ_CONFIG reply
 
 CMD_TIMEOUT_MS = 2000
@@ -90,6 +93,7 @@ ERASE_TIMEOUT_MS = 30000
 POLL_TIMEOUT = 15                        # seconds to wait for the bootloader with --poll
 REPLUG_TIMEOUT = 120                     # seconds to wait for the replug after the erase
 LEAVE_TIMEOUT = 5                        # seconds for the bootloader to leave the bus after a reset
+KEY_PAUSE = 3                            # seconds to release Esc before the next reset
 APP_TIMEOUT = 30                         # seconds to wait for the firmware after the reset
 
 
@@ -155,7 +159,8 @@ def load(path, force=False):
 def seal(data):
     """The 60 KB to write with the checker, or a string that says why the checker cannot be added to data.
 
-    With the first page blank, a software reset runs through its 64 zero bytes (NOP) to CHECKER_JUMP."""
+    The temporary first page is 00 00 (NOP) and an LJMP to the checker: a software reset starts the checker, a power-up
+    the bootloader. The checker replaces it by the first page of data and erases itself."""
     try:
         code = read_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), CHECKER))
     except SystemExit as e:
@@ -165,14 +170,13 @@ def seal(data):
     full = bytearray(data + bytes(CODE_SIZE - len(data)))
     if full[:2] == b"\x00\x00":
         return "the image starts with 00 00"
-    if any(full[CHECKER_JUMP:CHECKER_JUMP + 3]):
-        return "the image uses 0x%04X-0x%04X" % (CHECKER_JUMP, CHECKER_JUMP + 2)
     if any(full[CHECKER_ADDR:]):
         return "the image uses 0x%04X-0x%04X" % (CHECKER_ADDR, CODE_SIZE - 1)
-    full[CHECKER_JUMP:CHECKER_JUMP + 3] = bytes([LJMP]) + struct.pack(">H", CHECKER_ADDR)
     full[CHECKER_ADDR:CHECKER_ADDR + len(code)] = code
     full[CHECKER_PAGE0:CHECKER_PAGE0 + PAGE] = full[:PAGE]
     full[CODE_SIZE - 4:] = struct.pack("<I", zlib.crc32(full[PAGE:CODE_SIZE - 4]))
+    full[:PAGE] = bytes(PAGE)
+    full[CHECKER_JUMP:CHECKER_JUMP + 3] = bytes([LJMP]) + struct.pack(">H", CHECKER_ADDR)
     return bytes(full)
 
 
@@ -442,52 +446,110 @@ def write_all(isp, data, state):
 
 
 def write_sealed(isp, full, used):
-    """ERASE, then PROGRAM everything but the first page: the image (used bytes) and the checker. Return False if the
-    bootloader reports an error. The first page stays blank, so the bootloader starts at every power-up."""
+    """ERASE, then PROGRAM the image (used bytes) from its second page on, the checker, and the temporary first page.
+    Return False if the bootloader reports an error. The first two bytes stay 00 00, so the bootloader starts at every
+    power-up."""
     isp.erase()
     print("  erase    0x0000-0x%04X" % (CODE_SIZE - 1), flush=True)
-    for addr, end in ((PAGE, used), (CHECKER_ADDR, CODE_SIZE)):
-        if addr < end and isp.program(addr, full[addr:end]) is not None:
+    for addr, end, what in ((PAGE, min(used, CHECKER_ADDR), ""), (CHECKER_ADDR, CODE_SIZE, " (checker)"),
+                            (0, PAGE, " (temporary: jump to the checker)")):
+        if addr >= end:
+            continue
+        if isp.program(addr, full[addr:end]) is not None:
             return False
-        print("  program  0x%04X-0x%04X" % (addr, end - 1), flush=True)
+        print("  program  0x%04X-0x%04X%s" % (addr, end - 1, what), flush=True)
     return True
 
 
 def checker_reason(rep):
     """Why the checker went back to the bootloader. It leaves the reason in the bytes of the first READ_CONFIG reply
     that the bootloader does not write in a session after a call from the firmware."""
-    if rep[6] != 0xCE:
-        return "it left no result"
     return {1: "wrong CRC-32 (register %s)" % rep[18:22][::-1].hex(), 2: "unknown version of the bootloader",
             3: "the first page did not read back as written"}.get(rep[7], "unknown reason %d" % rep[7])
 
 
 def wait_for_checker(port, ids):
-    """Wait for the device at port to leave the bus, then for the result of the checker: True if the firmware appears,
-    False if the bootloader comes back, None if neither happens."""
+    """Wait for the bootloader at port to leave the bus, then for the device that appears there: the bootloader, or the
+    firmware with an ID in ids (any ID if ids is empty). Return (vid, pid, port, device). After the timeout, return a
+    device with another ID that is at port, or None."""
     deadline = time.monotonic() + LEAVE_TIMEOUT
-    while any(h[2] == port for h in usb_devices({ISP_ID})):
+    while True:
+        here = [h for h in usb_devices({ISP_ID}) if h[2] == port]
+        if not here:
+            break
         if time.monotonic() >= deadline:
-            return None
+            return here[0]
         time.sleep(0.05)
     deadline = time.monotonic() + APP_TIMEOUT
-    while time.monotonic() < deadline:
-        for h in usb_devices():
-            if h[2] == port:
-                if (h[0], h[1]) == ISP_ID:
-                    return False
-                if not ids or (h[0], h[1]) in ids:
-                    print("%04x:%04x enumerated at USB %s" % (h[0], h[1], h[2]))
-                    return True
+    while True:
+        here = [h for h in usb_devices() if h[2] == port]
+        for h in here:
+            if (h[0], h[1]) == ISP_ID or not ids or (h[0], h[1]) in ids:
+                return h
+        if time.monotonic() >= deadline:
+            return here[0] if here else None
         time.sleep(0.1)
-    return None
 
 
-def replug(port, why="Erased."):
+def run_checker(isp, uid, ids):
+    """Reset the chip and follow the checker. Return (device, isp, readable). device is the firmware that started. If it
+    is None, the image is not complete, and isp is the open bootloader: after an error of the checker, or readable after
+    a replug.
+
+    The bootloader can also come back without an error of the checker: QMK calls it at its start while Esc is held. The
+    image is complete then, so this function never erases it. It asks for the key and resets the chip again."""
+    port = isp.port
+    try:
+        for tries in range(CHECKER_TRIES):
+            if tries:
+                time.sleep(KEY_PAUSE)
+            isp.end()
+            isp.close()
+            print("reset sent; the checker computes the CRC and starts the firmware ...", flush=True)
+            hit = wait_for_checker(port, ids)
+            if hit and (hit[0], hit[1]) == ISP_ID:
+                time.sleep(0.5)
+                hit = wait_at_port(port, {ISP_ID}, LEAVE_TIMEOUT)    # it may have left the bus again
+            replugged = not hit
+            if replugged:
+                print("  neither the firmware nor the bootloader appeared")
+                hit = replug(port, "The checker did not start the firmware.", True)
+            if (hit[0], hit[1]) != ISP_ID:
+                return hit, isp, False
+            isp = Isp(hit)
+            boot_load, readable, uid2 = start_session(isp)
+            result = bytes(8) if replugged else isp.config       # a power-up erases the result of the checker
+            if uid2 != uid:
+                uid2 = isp.read_config()[2]              # one first reply of a session has shown other bytes
+            if uid2 != uid:
+                raise SystemExit("the chip that came back has UID %s, not %s: another keyboard. Nothing was written to "
+                                 "it." % (uid2.hex(" "), uid.hex(" ")))
+            if readable:
+                return None, isp, True
+            if result[6] == CHECKER_ERROR:
+                print("  the bootloader came back: the checker found an error")
+                print("  checker  %s" % checker_reason(result), flush=True)
+                return None, isp, False
+            done = result[6] == CHECKER_DONE
+            print("  checker  %s" % ("the image is complete, but the firmware called the bootloader" if done else
+                                     "it left no result"), flush=True)
+            if tries < CHECKER_TRIES - 1:
+                print("Is Esc held? Release all keys of the keyboard. The next reset follows in %d s." % KEY_PAUSE,
+                      flush=True)
+        raise SystemExit("the bootloader came back after %d resets%s. Nothing was erased. Release all keys, unplug the "
+                         "keyboard and plug it in again. If the firmware does not start, run the flash again with "
+                         "--replug." % (CHECKER_TRIES, ", although the image is written and verified" if done else ""))
+    except BaseException:
+        isp.close()
+        raise
+
+
+def replug(port, why="Erased.", firmware=False):
     """Wait for the bootloader at port to disconnect and for a new one to appear, then return its (vid, pid, port,
-    device). Ignores bootloaders that were already connected."""
-    print("\n%s Unplug the keyboard, then plug it in again. The bootloader starts at power-up now." % why,
-          flush=True)
+    device). Ignores bootloaders that were already connected. With firmware, the first page may be complete, so another
+    device at port is returned as well."""
+    print("\n%s Unplug the keyboard, then plug it in again.%s" % (
+        why, "" if firmware else " The bootloader starts at power-up now."), flush=True)
     others = {h[2] for h in usb_devices({ISP_ID}) if h[2] != port}
     deadline = time.monotonic() + REPLUG_TIMEOUT
     while any(h[2] == port for h in usb_devices({ISP_ID})):
@@ -505,6 +567,8 @@ def replug(port, why="Erased."):
                              "the bootloader at every power-up; run the flash again with only this keyboard "
                              "connected." % (len(back), ", ".join(h[2] for h in back)))
         other = [h for h in usb_devices() if h[2] == port]
+        if other and firmware:
+            return other[0]
         if other:
             raise SystemExit("%04x:%04x came back at USB %s, not the bootloader: the erase did not reach the first "
                              "page although the bootloader reported success. Nothing else was written."
@@ -521,7 +585,8 @@ def do_flash(a):
     if expect and not a.expect:
         print("          USB device descriptors in 0x0000-0x%04X: %s" % (len(data) - 1, id_list(expect, ", ")))
     print("plan    : A7 READ_CONFIG, A1 IDENTIFY, A3 ISP_KEY; if the bootloader reads no flash in this session:\n"
-          "          A4 erase, A5 without the first page, A2 reset; the checker verifies and writes the first page;\n"
+          "          A4 erase, A5 with a temporary first page, A2 reset; the checker verifies, writes the first page\n"
+          "          and erases itself;\n"
           "          otherwise A4 erase, replug, A7, A1, A3\n"
           "          A4 erase 0x0000-0x%04X, A5/A6 0x%04X-0x%04X, A5/A6 0x0000-0x%04X, A2 reset, wait for %s"
           % (CODE_SIZE - 1, PAGE, len(data) - 1, PAGE - 1, names))
@@ -541,28 +606,15 @@ def do_flash(a):
                 if isinstance(sealed, str):
                     print("  no checker: %s" % sealed, flush=True)
                 elif write_sealed(isp, sealed, len(data)):
-                    isp.end()
-                    isp.close()
-                    print("reset sent; the checker computes the CRC and starts the firmware ...", flush=True)
-                    result = wait_for_checker(isp.port, expect)
-                    if result:
-                        print("The checker found the CRC correct and wrote the first page.")
+                    hit, isp, readable = run_checker(isp, uid, expect)
+                    if hit:
+                        print("%04x:%04x enumerated at USB %s" % (hit[0], hit[1], hit[2]))
+                        print("The checker found the CRC correct, wrote the first page and erased itself.")
+                        if expect and (hit[0], hit[1]) not in expect:
+                            raise SystemExit("%s did not appear at USB %s, but %04x:%04x did. The image was written "
+                                             "and verified; check the USB ID of the firmware."
+                                             % (names, hit[2], hit[0], hit[1]))
                         return
-                    if result is None:
-                        print("  neither the firmware nor the bootloader appeared")
-                        isp = Isp(replug(isp.port, "The checker did not start the firmware."))
-                    else:
-                        print("  the bootloader came back: the checker found an error")
-                        time.sleep(0.5)
-                        isp = Isp(the_isp())
-                    boot_load, readable, uid2 = start_session(isp)
-                    if result is False:
-                        print("  checker  %s" % checker_reason(isp.config), flush=True)
-                    if uid2 != uid:
-                        uid2 = isp.read_config()[2]
-                    if uid2 != uid:
-                        raise SystemExit("the chip that came back has UID %s, not %s: another keyboard. Nothing was "
-                                         "written to it." % (uid2.hex(" "), uid.hex(" ")))
             if not readable:
                 isp.erase()
                 print("  erase    0x0000-0x%04X (no VERIFY in this session)" % (CODE_SIZE - 1), flush=True)
