@@ -425,6 +425,15 @@ def start_session(isp):
     return boot_load, readable, uid
 
 
+def check_uid(isp, uid2, uid, advice=""):
+    """Exit unless uid2, from the first reply of a new session, is uid."""
+    if uid2 != uid:
+        uid2 = isp.read_config()[2]                      # one first reply of a session has shown other bytes
+    if uid2 != uid:
+        raise SystemExit("the chip that came back has UID %s, not %s: another keyboard. Nothing was written to it.%s"
+                         % (uid2.hex(" "), uid.hex(" "), advice))
+
+
 def write_all(isp, data, state):
     """ERASE, then PROGRAM and VERIFY from the second page to the end, then the first page. Raise IspError on a
     failure."""
@@ -491,19 +500,22 @@ def wait_for_checker(port, ids):
         time.sleep(0.1)
 
 
-def run_checker(isp, uid, ids):
+def run_checker(isp, uid, ids, state):
     """Reset the chip and follow the checker. Return (device, isp, readable). device is the firmware that started. If it
     is None, the image is not complete, and isp is the open bootloader: after an error of the checker, or readable after
     a replug.
 
     The bootloader can also come back without an error of the checker: QMK calls it at its start while Esc is held. The
-    image is complete then, so this function never erases it. It asks for the key and resets the chip again."""
-    port = isp.port
+    image is complete then, so this function never erases it. It asks for the key and resets the chip again.
+
+    state["checker"] is "started" from the first reset on, and "done" when the checker reported the complete image."""
     try:
         for tries in range(CHECKER_TRIES):
             if tries:
                 time.sleep(KEY_PAUSE)
+            port = isp.port
             isp.end()
+            state["checker"] = state["checker"] or "started"
             isp.close()
             print("reset sent; the checker computes the CRC and starts the firmware ...", flush=True)
             hit = wait_for_checker(port, ids)
@@ -513,49 +525,55 @@ def run_checker(isp, uid, ids):
             replugged = not hit
             if replugged:
                 print("  neither the firmware nor the bootloader appeared")
-                hit = replug(port, "The checker did not start the firmware.", True)
+                hit = replug(port, "The checker did not start the firmware.", ids)
             if (hit[0], hit[1]) != ISP_ID:
                 return hit, isp, False
             isp = Isp(hit)
             boot_load, readable, uid2 = start_session(isp)
             result = bytes(8) if replugged else isp.config       # a power-up erases the result of the checker
-            if uid2 != uid:
-                uid2 = isp.read_config()[2]              # one first reply of a session has shown other bytes
-            if uid2 != uid:
-                raise SystemExit("the chip that came back has UID %s, not %s: another keyboard. Nothing was written to "
-                                 "it." % (uid2.hex(" "), uid.hex(" ")))
+            check_uid(isp, uid2, uid)
             if readable:
                 return None, isp, True
             if result[6] == CHECKER_ERROR:
                 print("  the bootloader came back: the checker found an error")
                 print("  checker  %s" % checker_reason(result), flush=True)
                 return None, isp, False
-            done = result[6] == CHECKER_DONE
-            print("  checker  %s" % ("the image is complete, but the firmware called the bootloader" if done else
-                                     "it left no result"), flush=True)
+            if result[6] == CHECKER_DONE:
+                state["checker"] = "done"
+                print("  checker  the image is complete, but the firmware called the bootloader", flush=True)
+            else:
+                print("  checker  it left no result", flush=True)
             if tries < CHECKER_TRIES - 1:
                 print("Is Esc held? Release all keys of the keyboard. The next reset follows in %d s." % KEY_PAUSE,
                       flush=True)
         raise SystemExit("the bootloader came back after %d resets%s. Nothing was erased. Release all keys, unplug the "
                          "keyboard and plug it in again. If the firmware does not start, run the flash again with "
-                         "--replug." % (CHECKER_TRIES, ", although the image is written and verified" if done else ""))
+                         "--replug." % (CHECKER_TRIES,
+                                        ", although the image is written and verified" if state["checker"] == "done"
+                                        else ""))
     except BaseException:
         isp.close()
         raise
 
 
-def replug(port, why="Erased.", firmware=False):
+def replug(port, why="Erased.", ids=None):
     """Wait for the bootloader at port to disconnect and for a new one to appear, then return its (vid, pid, port,
-    device). Ignores bootloaders that were already connected. With firmware, the first page may be complete, so another
-    device at port is returned as well."""
+    device). Ignores bootloaders that were already connected. With ids, the USB IDs of the firmware (or an empty list),
+    the image may be complete, so the firmware is returned as well: any device at port, or one with an ID in ids at a
+    port that had no device before."""
+    erased = ids is None
     print("\n%s Unplug the keyboard, then plug it in again.%s" % (
-        why, "" if firmware else " The bootloader starts at power-up now."), flush=True)
+        why, " The bootloader starts at power-up now." if erased else ""), flush=True)
     others = {h[2] for h in usb_devices({ISP_ID}) if h[2] != port}
+    used = {h[2] for h in usb_devices() if h[2] != port}
+    advice = ("The flash is erased, so the chip starts the bootloader at every power-up; run the flash again" if erased
+              else "The image may be complete, so a power-up may start the firmware and not the bootloader. If the "
+                   "firmware does not work, start the bootloader (QMK: hold Esc while plugging in; or hold P1.5 low at "
+                   "power-up) and run the flash again")
     deadline = time.monotonic() + REPLUG_TIMEOUT
     while any(h[2] == port for h in usb_devices({ISP_ID})):
         if time.monotonic() >= deadline:
-            raise SystemExit("the bootloader is still connected after %d s. The flash is erased, so the chip "
-                             "starts the bootloader at every power-up; run the flash again." % REPLUG_TIMEOUT)
+            raise SystemExit("the bootloader is still connected after %d s. %s." % (REPLUG_TIMEOUT, advice))
         time.sleep(0.25)
     while time.monotonic() < deadline:
         back = [h for h in usb_devices({ISP_ID}) if h[2] not in others]
@@ -563,19 +581,21 @@ def replug(port, why="Erased.", firmware=False):
             time.sleep(0.5)                              # the interface appears after the device
             return back[0]
         if len(back) > 1:
-            raise SystemExit("%d bootloaders came back (USB %s); refusing. The flash is erased, so the chip starts "
-                             "the bootloader at every power-up; run the flash again with only this keyboard "
-                             "connected." % (len(back), ", ".join(h[2] for h in back)))
-        other = [h for h in usb_devices() if h[2] == port]
-        if other and firmware:
-            return other[0]
-        if other:
+            raise SystemExit("%d bootloaders came back (USB %s); refusing. %s with only this keyboard connected."
+                             % (len(back), ", ".join(h[2] for h in back), advice))
+        now = usb_devices()
+        other = [h for h in now if h[2] == port]
+        if not erased:
+            other += [h for h in now if h[2] not in used and (h[0], h[1]) in ids]
+            if other:
+                return other[0]
+        elif other:
             raise SystemExit("%04x:%04x came back at USB %s, not the bootloader: the erase did not reach the first "
                              "page although the bootloader reported success. Nothing else was written."
                              % (other[0][0], other[0][1], port))
         time.sleep(0.25)
-    raise SystemExit("nothing came back within %d s. If the erase took effect, the chip starts the bootloader at "
-                     "every power-up; run the flash again." % REPLUG_TIMEOUT)
+    raise SystemExit("nothing came back within %d s. %s." % (REPLUG_TIMEOUT, advice if not erased else
+                     "If the erase took effect, the chip starts the bootloader at every power-up; run the flash again"))
 
 
 def do_flash(a):
@@ -593,7 +613,7 @@ def do_flash(a):
     print("          The bootloader does not say which keyboard it is in: make sure the image is for this board.")
     isp = open_isp(a.poll, a.wait)
     erased = False
-    state = {"page0": False}
+    state = {"page0": False, "checker": None}
     try:
         try:
             boot_load, readable, uid = start_session(isp)
@@ -606,7 +626,8 @@ def do_flash(a):
                 if isinstance(sealed, str):
                     print("  no checker: %s" % sealed, flush=True)
                 elif write_sealed(isp, sealed, len(data)):
-                    hit, isp, readable = run_checker(isp, uid, expect)
+                    hit, isp, readable = run_checker(isp, uid, expect, state)
+                    state["checker"] = None              # the firmware runs, or the image is not complete
                     if hit:
                         print("%04x:%04x enumerated at USB %s" % (hit[0], hit[1], hit[2]))
                         print("The checker found the CRC correct, wrote the first page and erased itself.")
@@ -621,12 +642,8 @@ def do_flash(a):
                 isp.close()
                 isp = Isp(replug(isp.port))
                 boot_load, readable, uid2 = start_session(isp)
-                if uid2 != uid:
-                    uid2 = isp.read_config()[2]          # one first reply of a session has shown other bytes
-                if uid2 != uid:
-                    raise SystemExit("the chip that came back has UID %s, not %s: another keyboard. Nothing was "
-                                     "written to it. The erased keyboard starts the bootloader at every power-up; "
-                                     "plug in only that one and run the flash again." % (uid2.hex(" "), uid.hex(" ")))
+                check_uid(isp, uid2, uid, " The erased keyboard starts the bootloader at every power-up; plug in only "
+                                          "that one and run the flash again.")
                 if not readable:
                     raise SystemExit("IDENTIFY fails after the power-up entry too, so a write could not be "
                                      "verified. Nothing was written. The flash is erased: the chip starts the "
@@ -640,6 +657,11 @@ def do_flash(a):
                                  "run the flash again now, in this session. After a replug the chip may start "
                                  "neither the firmware nor the bootloader; then only P1.5 held low at power-up "
                                  "starts the bootloader." % msg)
+            if state["checker"]:
+                raise SystemExit("ABORT: %s. %s Release all keys, unplug the keyboard and plug it in again. If the "
+                                 "bootloader starts and not the firmware, run the flash again."
+                                 % (msg, "The image is written and verified." if state["checker"] == "done" else
+                                    "The checker works without this script, so the image may be complete."))
             if erased:
                 raise SystemExit("ABORT: %s. The flash may be erased or partly written. Run the flash again; if "
                                  "the bootloader is gone, replug first (with the first page erased it starts at "
